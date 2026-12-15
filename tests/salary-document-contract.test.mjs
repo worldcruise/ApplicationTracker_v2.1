@@ -1,16 +1,15 @@
+import { providerContext } from './helpers/provider-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {emptySalary,validateSalary} from '../extension/ai-apply/src/salary-data.mjs';
-import {DOCUMENT_CONTRACT_VERSION,finalDocumentStructure,finalDocumentTemplateIssue} from '../extension/ai-apply/src/document-contract.mjs';
-import {normalizeWritingPrompts,WORKFLOW_PROMPTS_KEY} from '../extension/ai-apply/src/writing-prompts.mjs';
-import {generationPrompt,validateGeneration} from '../extension/ai-apply/src/generation-data.mjs';
-import {createGenerationService} from '../extension/ai-apply/src/generation-service.mjs';
-import {setQueueBackend,createQueueStore} from '../extension/ai-apply/src/queue-store.mjs';
-import {createJobQueue} from '../extension/ai-apply/src/job-queue.mjs';
-import {manualDocumentValue,parseManualDocuments} from '../extension/ai-apply/src/manual-documents.mjs';
+import {emptySalary,validateSalary} from '#runtime/ai-apply/src/salary-data.mjs';
+import {DOCUMENT_CONTRACT_VERSION,finalDocumentStructure,finalDocumentTemplateIssue} from '#runtime/ai-apply/src/document-contract.mjs';
+import {normalizeWritingPrompts,WORKFLOW_PROMPTS_KEY} from '#runtime/ai-apply/src/writing-prompts.mjs';
+import {generationPrompt,validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
+import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
+import {setQueueBackend,createQueueStore} from '#runtime/ai-apply/src/queue-store.mjs';
+import {createJobQueue} from '#runtime/ai-apply/src/job-queue.mjs';
+import {manualDocumentValue,parseManualDocuments} from '#runtime/ai-apply/src/manual-documents.mjs';
 import {dockFixture,event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 const quote='$100,000 - $120,000 a year';
@@ -28,7 +27,7 @@ test('salary templates use the exact six keys and upgrade saved examples without
   assert.equal(migrated.instruction,'My instruction');assert.equal(finalDocumentTemplateIssue(migrated.finalJson),null);
   assert.match(finalDocumentTemplateIssue(JSON.stringify(old)),/exactly min, max, currency, period, sourceText/);
   const prompt=generationPrompt(job,'run',{selectedModules:['job']},{finalJson:JSON.stringify(old)});
-  assert.match(prompt,/salary must contain exactly min, max, currency, period, and sourceText/);
+  assert.match(prompt,/Keep salary exactly \{"min":0,"max":0,"currency":"USD","period":"year","sourceText":""\}/);
   assert.doesNotMatch(prompt,/salary\.value|"salary":\s*\{\s*"value"/);
 });
 
@@ -72,10 +71,9 @@ for(const provider of ['chatgpt','deepseek'])test(`${provider} detects and valid
   // Happy DOM drops a lone newline before a JSON opening brace. Model the
   // provider's pre-wrapped user text without changing production matching.
   Object.defineProperty(doc.getElementById('user'),'innerText',{get(){return this.textContent;}});
-  const context=vm.createContext({document:doc,window:win,location:win.location,Node:win.Node,NodeFilter:win.NodeFilter,getComputedStyle:win.getComputedStyle.bind(win),run,__techIntChatAdapterV2:{ChatGPTAdapter:class{},findEditor:()=>doc.querySelector('textarea'),findSend:()=>doc.querySelector('button'),enabled:()=>true,isGenerating:()=>false}});
-  for(const file of ['generation-dom.js',`generation-${provider}.js`])vm.runInContext(await readFile('extension/ai-apply/src/'+file,'utf8'),context);
-  const reply=vm.runInContext(`AiAgent${provider==='chatgpt'?'ChatGPT':'DeepSeek'}Generation.answer(run)`,context);
-  assert.equal(reply.complete,true,JSON.stringify({raw:reply.raw,diagnostics:reply.diagnostics}));assert.equal(context.AiAgentGenerationDOM.completedJSON(reply.raw,run),true,JSON.stringify({raw:reply.raw,diagnostics:reply.diagnostics}));
+  const context=await providerContext(win, provider, { run });
+  const reply=(provider==='chatgpt'?context.AiAgentChatGPTReply:context.AiAgentDeepSeekGeneration).answer(run);
+  assert.equal(reply.complete,true,JSON.stringify({raw:reply.raw,diagnostics:reply.diagnostics}));assert.equal(context.AiAgentReplyFormat.completedJSON(reply.raw,run),true,JSON.stringify({raw:reply.raw,diagnostics:reply.diagnostics}));
   assert.deepEqual(validateGeneration(reply.raw,job,'run','combined-json',{selectedModules:['job']},{contractVersion:DOCUMENT_CONTRACT_VERSION}).job.salaryDetails,salary);
 });
 

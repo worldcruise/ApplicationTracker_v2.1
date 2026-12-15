@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildPrompt,candidatePromptValues} from '../extension/studio/resume-prompt-builder.js';
-import {createGenerationService} from '../extension/ai-apply/src/generation-service.mjs';
+import {buildPrompt,candidatePromptValues} from '#runtime/studio/resume-prompt-builder.js';
+import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 function candidate(){return {candidate:{id:'one',name:'Taylor Example'},personalDetails:{address:{city:'Austin',state:'Texas',country:'US'}},companies:[{id:'a',name:'Employer One',location:'Remote',startDate:'2021-01',current:true},{id:'b',name:'Employer Two',location:'Boston',startDate:'2018-06',endDate:'2020-12'}],professionalProfile:{seniority:'Senior',yearsOfExperience:8,education:[{id:'school',degree:'Bachelor of Science',school:'Example University',startDate:'2014-09',endDate:'2018-05'}]},applicationPreferences:{}};}

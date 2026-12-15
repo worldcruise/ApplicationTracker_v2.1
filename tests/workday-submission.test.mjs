@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
-import {WORKDAY_ARM,WORKDAY_RESULT,workdayFinalizeRequest,successfulWorkdayFinalize,validateWorkdaySubmission,installWorkdaySubmissionObserver} from '../extension/studio/workday-submission.js';
+import {WORKDAY_ARM,WORKDAY_RESULT,workdayFinalizeRequest,successfulWorkdayFinalize,validateWorkdaySubmission,installWorkdaySubmissionObserver} from '#runtime/studio/workday-submission.js';
 
 const page='https://example.myworkdayjobs.com/en-US/Careers/job/Engineer_R123/apply/review',path='/wday/cxs/example/jobapplication/application-123/finalize';
 test('Workday only accepts the bound finalize endpoint and business success',()=>{

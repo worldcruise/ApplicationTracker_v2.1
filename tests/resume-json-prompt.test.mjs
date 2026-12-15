@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPromptRepository,PROMPT_LIBRARY_KEY} from '../extension/studio/prompt-repository.js';
-import {RESUME_JSON_PROMPT,RESUME_JSON_TEMPLATE} from '../extension/studio/resume-json-prompt.js';
+import {createPromptRepository,PROMPT_LIBRARY_KEY} from '#runtime/studio/prompt-repository.js';
+import {RESUME_JSON_PROMPT,RESUME_JSON_TEMPLATE} from '#runtime/studio/resume-json-prompt.js';
 
 test('application prompts include the exact conversion text in new and existing libraries',async()=>{
   for(const existing of [null,{revision:1,selectedId:'custom',templates:[{id:'custom',title:'My prompt',text:'Keep my instructions.'}]}]){

@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {emptyProfile,normalizeProfile,profileToStudio} from '../extension/studio/profile-model.js';
-import {applyParsedResumeProfile} from '../extension/studio/resume-import-profile.js';
-import {prepareResumeProfile} from '../extension/studio/single-profile-service.js';
-import {mountAutofillProfile} from '../extension/ai-apply/src/profile-editor.mjs';
+import {emptyProfile,normalizeProfile,profileToStudio} from '#runtime/studio/profile-model.js';
+import {applyParsedResumeProfile} from '#runtime/studio/resume-import-profile.js';
+import {prepareResumeProfile} from '#runtime/studio/single-profile-service.js';
+import {mountAutofillProfile} from '#runtime/ai-apply/src/profile-editor.mjs';
 import {applyFixture} from './helpers/apply-dock-fixture.mjs';
 
 const file={base64:btoa('%PDF-1.7 replacement'),fileName:'replacement.pdf'};

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {createApplyForm} from '../extension/studio/dock-apply-form.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {createApplyForm} from '#runtime/studio/dock-apply-form.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 
 function greenhouse(t) {
   const page=new Window({url:'https://job-boards.greenhouse.io/employer/jobs/123'});t.after(()=>page.happyDOM.abort());

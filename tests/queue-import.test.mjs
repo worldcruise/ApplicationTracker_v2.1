@@ -3,9 +3,9 @@ import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Window} from 'happy-dom';
 import {dockFixture} from './helpers/dock-records-fixture.mjs';
-import {recordsCsv} from '../extension/studio/record-export.js';
-import {parseQueueCsv,queueJobKey,queueImportMessage} from '../extension/studio/queue-import.js';
-import {openQueueImport} from '../extension/studio/queue-import-dialog.js';
+import {recordsCsv} from '#runtime/studio/record-export.js';
+import {parseQueueCsv,queueJobKey,queueImportMessage} from '#runtime/studio/queue-import.js';
+import {openQueueImport} from '#runtime/studio/queue-import-dialog.js';
 
 test('queue CSV parser round-trips commas, quotes and multiline JD and rejects malformed files',()=>{
   const rows=[{company:'Company, Inc.',role:'Engineer "II"',description:'Build products.\r\nReview designs.\nCollaborate.',salary:'$100,000',url:'https://example.test/job'}];

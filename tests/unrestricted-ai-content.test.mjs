@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseManualResume} from '../extension/ai-apply/src/manual-documents.mjs';
-import {validateGeneration} from '../extension/ai-apply/src/generation-data.mjs';
-import {DOCUMENT_CONTRACT_VERSION} from '../extension/ai-apply/src/document-contract.mjs';
+import {parseManualResume} from '#runtime/ai-apply/src/manual-documents.mjs';
+import {validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
+import {DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
 
 const profile={name:'Candidate',role:'Engineer',summary:'Original profile summary.',skills:['JavaScript'],experience:[{title:'Engineer',company:'Original employer',startDate:'2020',endDate:'2024',location:'Original city',sentences:['Original responsibility.']}],education:[{degree:'Original degree',institution:'Original university',startDate:'2015',endDate:'2019'}],contact:{email:'original@example.test'}};
 const request={id:'job',input:{profile,job:{company:'Original target',role:'Engineer',url:'https://original.example/job',description:'Original listing text.'}}};

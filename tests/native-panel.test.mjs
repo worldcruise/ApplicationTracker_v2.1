@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {configureNativePanel} from '../extension/studio/native-panel-service.js';
+import {configureNativePanel} from '#runtime/studio/native-panel-service.js';
 import {event} from './helpers/dock-records-fixture.mjs';
 
 function fixture(){

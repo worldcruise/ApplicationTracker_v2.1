@@ -3,10 +3,10 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Window } from 'happy-dom';
 import { dockFixture } from './helpers/dock-records-fixture.mjs';
-import { mountJobRecords } from '../extension/studio/job-records-view.js';
-import { JOB_RECORDS_MARKUP } from '../extension/studio/job-records-markup.js';
-import { DASHBOARD_MARKUP } from '../extension/studio/reference-dashboard-markup.js';
-import { mountReferenceDashboard } from '../extension/studio/reference-dashboard.js';
+import { mountJobRecords } from '#runtime/studio/job-records-view.js';
+import { JOB_RECORDS_MARKUP } from '#runtime/studio/job-records-markup.js';
+import { DASHBOARD_MARKUP } from '#runtime/studio/reference-dashboard-markup.js';
+import { mountReferenceDashboard } from '#runtime/studio/reference-dashboard.js';
 import {createMeetingSamples} from './fixtures/meeting-samples.mjs';
 
 async function until(condition) { for(let i=0;i<200;i++){if(condition())return;await delay(5);}throw Error('The dock did not settle.'); }
@@ -316,12 +316,15 @@ test('dock Applications opens its internal workspace and the original dashboard 
 test('actual dock entry point switches to the workspace and back without navigating a web page',async t=>{
   const page=new Window({settings:{disableIframePageLoading:true}}),f=await dockFixture(t),previous={document:globalThis.document,window:globalThis.window,chrome:globalThis.chrome};
   page.document.body.innerHTML='<div id="native-panel-root"></div>';globalThis.document=page.document;globalThis.window=page;globalThis.chrome=f.browser;
-  f.browser.runtime.sendMessage=async message=>{try{return{ok:true,requestId:message.requestId,result:message.operation==='DASHBOARD_STATE'?{candidate:await f.deps.profiles.bootstrap(),candidates:[]} : message.operation==='DOCK_APPLY_STATE'?{candidate:{id:'candidate-1',name:'Test Candidate'},candidates:[],jobs:(await f.request('DOCK_RECORDS_STATE')).jobs,tabs:[],defaults:{},run:null}:await f.request(message.operation,message.payload)};}catch(error){return{ok:false,error:{message:error.message}};}};
+  f.browser.runtime.sendMessage=async message=>{
+    if(message.operation==='SUPABASE_STATUS')return {version:1,ok:true,requestId:message.requestId,result:{status:'connected',role:'user',email:'member@example.test',userId:'member'}};
+    try{return{ok:true,requestId:message.requestId,result:message.operation==='DASHBOARD_STATE'?{candidate:await f.deps.profiles.bootstrap(),candidates:[]} : message.operation==='DOCK_APPLY_STATE'?{candidate:{id:'candidate-1',name:'Test Candidate'},candidates:[],jobs:(await f.request('DOCK_RECORDS_STATE')).jobs,tabs:[],defaults:{},run:null}:await f.request(message.operation,message.payload)};}catch(error){return{ok:false,error:{message:error.message}};}
+  };
   try{
     await f.browser.storage.session.set({'dock-records-ui:v1:41':{tab:'applications',layouts:{applications:'list',queue:'list'}}});
     const dispatch=f.browser.runtime.sendMessage;f.browser.runtime.onMessage={addListener(){},removeListener(){}};
     f.browser.runtime.sendMessage=async message=>message.type==='native-panel:request'?{ok:true,result:message.action==='context'?{windowId:41}:message.action==='take-view'?{}:await dispatch(message.envelope)}:dispatch(message);
-    await import('../extension/sidepanel.js');await until(()=>page.document.documentElement.dataset.panelReady==='true');
+    await import('#runtime/sidepanel.js');await until(()=>page.document.documentElement.dataset.panelReady==='true');
     page.document.querySelector('[data-action="Applications"]').click();await until(()=>page.document.querySelector('#jr-app-count')?.textContent==='1');
     assert.equal(page.document.querySelector('.rd-main').hidden,true);assert.equal(page.document.querySelector('#job-records-design').hidden,false);
     assert.equal(page.document.querySelector('#job-records-design').dataset.layout,'cards','The dock ignores old saved List preferences');

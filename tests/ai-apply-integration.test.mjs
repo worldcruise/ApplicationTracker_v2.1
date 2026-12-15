@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dockFixture} from './helpers/dock-records-fixture.mjs';
-import {createQueueStore,setQueueBackend} from '../extension/ai-apply/src/queue-store.mjs';
-import {createJobQueue,applyGeneratedJobMetadata} from '../extension/ai-apply/src/job-queue.mjs';
-import {importJobCsv} from '../extension/ai-apply/src/job-csv.mjs';
+import {createQueueStore,setQueueBackend} from '#runtime/ai-apply/src/queue-store.mjs';
+import {createJobQueue,applyGeneratedJobMetadata} from '#runtime/ai-apply/src/job-queue.mjs';
+import {importJobCsv} from '#runtime/ai-apply/src/job-csv.mjs';
 
 test('template uses the existing single profile and queue without seeding examples',async t=>{
   const fixture=await dockFixture(t),{storage}=fixture,service={handle:fixture.request};

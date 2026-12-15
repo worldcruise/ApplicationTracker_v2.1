@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createMeetingSamples,MEETING_SAMPLES_KEY,MEETING_SAMPLES_VERSION_KEY} from './fixtures/meeting-samples.mjs';
-import {attentionMeetings,applyMeetingWorkflow,workflowMode,workflowVersion} from '../extension/studio/meeting-workflow-model.js';
-import {meetingStatus,previousMeetingHistory,applicationConversation} from '../extension/studio/meeting-model.js';
+import {attentionMeetings,applyMeetingWorkflow,workflowMode,workflowVersion} from '#runtime/studio/meeting-workflow-model.js';
+import {meetingStatus,previousMeetingHistory,applicationConversation} from '#runtime/studio/meeting-model.js';
 import {createMockWorkflowService} from './fixtures/mock-workflow.mjs';
-import {openMeetingWorkflow} from '../extension/studio/meeting-workflow-view.js';
+import {openMeetingWorkflow} from '#runtime/studio/meeting-workflow-view.js';
 import {memoryStorage,event} from './helpers/dock-records-fixture.mjs';
 
 const now=Date.parse('2026-11-11T20:00:00Z');

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMeetingSamples,loadMeetingSamples,MEETING_SAMPLES_KEY,MEETING_SAMPLES_VERSION_KEY} from './fixtures/meeting-samples.mjs';
-import {meetingIsPast,meetingLink,meetingColors,validateMeeting,isApplicationRecord,meetingRange,previousMeetings,previousMeetingHistory,hasPreviousMeetings,previousMeetingLabel,applicationConversation,initialMeetingFocus,meetingStatus,meetingRecordUpdate,projectMeetingRecords,recordUpdatedAt} from '../extension/studio/meeting-model.js';
+import {meetingIsPast,meetingLink,meetingColors,validateMeeting,isApplicationRecord,meetingRange,previousMeetings,previousMeetingHistory,hasPreviousMeetings,previousMeetingLabel,applicationConversation,initialMeetingFocus,meetingStatus,meetingRecordUpdate,projectMeetingRecords,recordUpdatedAt} from '#runtime/studio/meeting-model.js';
 import {memoryStorage} from './helpers/dock-records-fixture.mjs';
-import {localMeetingTime,meetingTimeToISO,resolveMeetingTimezone,meetingTimezoneLabel,meetingTimezones,meetingClockTime,watchMeetingClock} from '../extension/studio/meeting-timezone.js';
+import {localMeetingTime,meetingTimeToISO,resolveMeetingTimezone,meetingTimezoneLabel,meetingTimezones,meetingClockTime,watchMeetingClock} from '#runtime/studio/meeting-timezone.js';
 
 test('mixed meeting samples include phone screens, unique video links, history and six interview rounds',()=>{
   const now=new Date('2026-11-10T16:00:00Z'),samples=createMeetingSamples(now);

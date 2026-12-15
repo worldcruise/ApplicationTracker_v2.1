@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dockFixture,event} from './helpers/dock-records-fixture.mjs';
 import {resumeRenderer} from './helpers/resume-renderer.mjs';
-import {setStudioPDFBackend,renderStudioPDF} from '../extension/ai-apply/src/studio-pdf.mjs';
-import {exportDocuments} from '../extension/ai-apply/src/document-export.mjs';
-import {savedPDFPreview} from '../extension/ai-apply/src/saved-pdf-preview.mjs';
-import {savedCoverLetter} from '../extension/studio/saved-cover-letter.js';
-import {parseQueueCoverLetter} from '../extension/studio/queue-resume-editor.js';
-import {createDocumentDownloads} from '../extension/ai-apply/src/document-downloads.mjs';
+import {setStudioPDFBackend,renderStudioPDF} from '#runtime/ai-apply/src/studio-pdf.mjs';
+import {exportDocuments} from '#runtime/ai-apply/src/document-export.mjs';
+import {savedPDFPreview} from '#runtime/ai-apply/src/saved-pdf-preview.mjs';
+import {savedCoverLetter} from '#runtime/studio/saved-cover-letter.js';
+import {parseQueueCoverLetter} from '#runtime/studio/queue-resume-editor.js';
+import {createDocumentDownloads} from '#runtime/ai-apply/src/document-downloads.mjs';
 
 test('AI PDF exports, saved previews and cover-letter attachments use real Studio rendering and frozen settings',async t=>{
   const app=await dockFixture(t),studio=await resumeRenderer(),rendered=[];

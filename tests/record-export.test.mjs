@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Window} from 'happy-dom';
-import {recordsCsv,recordApplicationLink} from '../extension/studio/record-export.js';
-import {parseQueueCsv} from '../extension/studio/queue-import.js';
-import {openRecordExport} from '../extension/studio/record-delete-dialog.js';
+import {recordsCsv,recordApplicationLink} from '#runtime/studio/record-export.js';
+import {parseQueueCsv} from '#runtime/studio/queue-import.js';
+import {openRecordExport} from '#runtime/studio/record-delete-dialog.js';
 
 test('CSV exports exactly five fields, preserves multiline JD and escapes quotes and spreadsheet formulas',()=>{
   const records=[{company:'Acme, Inc.',role:'Engineer "II"',description:'Build products.\nWork with a team.',salary:'$100,000',url:'https://example.test/job?x=1&y=2',notes:'Private notes',resume:{private:true},status:'interview',createdAt:'2026-11-12T10:00:00Z'},

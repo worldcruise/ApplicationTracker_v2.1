@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {connectAddressFields,createAddressLookup,addressCountryCode} from '../extension/ai-apply/src/profile-address.mjs';
+import {connectAddressFields,createAddressLookup,addressCountryCode} from '#runtime/ai-apply/src/profile-address.mjs';
 const flush=()=>new Promise(resolve=>setTimeout(resolve,15));
 function fixture(t,lookup){const win=new Window();t.after(()=>win.happyDOM.abort());const address={line1:'',line2:'Apartment 2',city:'',state:'',postalCode:'',country:'United States of America'},inputs={};for(const key of Object.keys(address)){const label=win.document.createElement('label'),input=win.document.createElement('input');input.value=address[key];label.append(input);win.document.body.append(label);inputs[key]=input;}const controller=connectAddressFields({inputs,address,lookup,delay:0});t.after(()=>controller.dispose());return{win,address,inputs,type(field,value){inputs[field].value=value;inputs[field].dispatchEvent(new win.Event('input'));}};}
 

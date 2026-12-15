@@ -1,4 +1,4 @@
-import {meetingScheduleSnapshot} from '../../extension/studio/meeting-model.js';
+import {meetingScheduleSnapshot} from '#runtime/studio/meeting-model.js';
 import {refineSampleSchedule} from './meeting-sample-schedule.mjs';
 import {sampleDataEnabled,clearLocalMockData} from './sample-data.mjs';
 export const MEETING_SAMPLES_KEY='meeting-mock-cards:v1';

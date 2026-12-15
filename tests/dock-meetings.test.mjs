@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Window} from 'happy-dom';
-import {mountDockDashboard} from '../extension/studio/dock-dashboard-view.js';
-import {mountDockMeetings} from '../extension/studio/dock-meetings-view.js';
-import {meetingSourceRows,readDockMeetings,meetingsToday} from '../extension/studio/dock-meetings-data.js';
+import {mountDockDashboard} from '#runtime/studio/dock-dashboard-view.js';
+import {mountDockMeetings} from '#runtime/studio/dock-meetings-view.js';
+import {meetingSourceRows,readDockMeetings,meetingsToday} from '#runtime/studio/dock-meetings-data.js';
 import {createMeetingSamples} from './fixtures/meeting-samples.mjs';
-import {initialMeetingFocus} from '../extension/studio/meeting-model.js';
+import {initialMeetingFocus} from '#runtime/studio/meeting-model.js';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 async function until(read){for(let i=0;i<150;i++){if(read())return;await delay(10);}throw Error('Dock condition did not resolve.');}

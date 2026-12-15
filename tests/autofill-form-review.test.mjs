@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {createAutofillFormReview} from '../extension/ai-apply/src/autofill-form-review.mjs';
+import {createAutofillFormReview} from '#runtime/ai-apply/src/autofill-form-review.mjs';
 
 function fixture(t){
   const win=new Window(),host=win.document.createElement('section'),previous=globalThis.document;

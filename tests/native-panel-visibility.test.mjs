@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createNativePanelVisibility} from '../extension/studio/native-panel-visibility.js';
+import {createNativePanelVisibility} from '#runtime/studio/native-panel-visibility.js';
 import {event} from './helpers/dock-records-fixture.mjs';
 
 function fixture(modern=true){

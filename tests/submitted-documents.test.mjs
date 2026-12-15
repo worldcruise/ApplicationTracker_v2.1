@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {setTimeout as delay} from 'node:timers/promises';
-import {openSubmittedDocument,viewDocumentInStudio} from '../extension/studio/submitted-document-view.js';
-import {mountNativePDF} from '../extension/studio/native-pdf-view.js';
+import {openSubmittedDocument,viewDocumentInStudio} from '#runtime/studio/submitted-document-view.js';
+import {mountNativePDF} from '#runtime/studio/native-pdf-view.js';
 
 test('document modals preview the saved PDF, replace older modals and open a read-only Studio document',async t=>{
   const page=new Window({settings:{enableIframePageLoading:true}});t.after(()=>page.happyDOM.abort());

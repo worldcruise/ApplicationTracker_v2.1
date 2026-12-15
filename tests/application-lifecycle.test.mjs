@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Window} from 'happy-dom';
-import {sameApplicationUrl,isApplicationTransition} from '../extension/ai-apply/src/application-identity.mjs';
-import {applicationControl,applicationFormSubmission} from '../extension/studio/apply-navigation.js';
-import {createApplyLifecycle} from '../extension/studio/apply-lifecycle.js';
-import {createApplyForm} from '../extension/studio/dock-apply-form.js';
+import {sameApplicationUrl,isApplicationTransition} from '#runtime/ai-apply/src/application-identity.mjs';
+import {applicationControl,applicationFormSubmission} from '#runtime/studio/apply-navigation.js';
+import {createApplyLifecycle} from '#runtime/studio/apply-lifecycle.js';
+import {createApplyForm} from '#runtime/studio/dock-apply-form.js';
 import {applyFixture} from './helpers/apply-dock-fixture.mjs';
-import {openApplicationTabs} from '../extension/ai-apply/src/apply-tabs.mjs';
-import {speedySubmissionControl} from '../extension/studio/speedy-submission-adapters.js';
+import {openApplicationTabs} from '#runtime/ai-apply/src/apply-tabs.mjs';
+import {speedySubmissionControl} from '#runtime/studio/speedy-submission-adapters.js';
 
 test('SmartRecruiters listing, slug, and oneclick wizard routes share a requisition without accepting another job',()=>{
  const listing='https://jobs.smartrecruiters.com/Acme/744000123456789-software-engineer';

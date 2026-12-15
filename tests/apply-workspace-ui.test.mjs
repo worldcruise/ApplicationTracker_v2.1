@@ -1,21 +1,24 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {createApplyJobs} from '../extension/ai-apply/src/apply-jobs.mjs';
-import {autofillPresentation} from '../extension/ai-apply/src/autofill-workspace.mjs';
-import {mountNativePanelHeader} from '../extension/studio/native-panel-header.js';
+import {createApplyJobs} from '#runtime/ai-apply/src/apply-jobs.mjs';
+import {autofillPresentation} from '#runtime/ai-apply/src/autofill-workspace.mjs';
+import {mountNativePanelHeader} from '#runtime/studio/native-panel-header.js';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
-async function workspace(t){const win=new Window({url:'chrome-extension://test/ai-apply/index.html?windowId=41&nonce=test'});win.document.write(await readFile('extension/ai-apply/index.html','utf8'));t.after(()=>win.happyDOM.abort());return win;}
+async function workspace(t){const win=new Window({url:'chrome-extension://test/ai-apply/index.html?windowId=41&nonce=test'});win.document.write(await readFile(runtimePath('ai-apply/index.html'),'utf8'));t.after(()=>win.happyDOM.abort());return win;}
 function job(id,url,state='ready'){return{id,updatedAt:'2026-11-10',state,resume:state==='ready'?{}:null,input:{job:{company:'Employer '+id,role:'Engineer',url},profile:{name:'Test User',contact:{email:'test@example.com',phone:'123'}}}};}
 
-test('webpage matching shows the queued card without filling, includes unprepared jobs, and respects explicit selection',async t=>{
-  const win=await workspace(t),root=win.document,changes=[],view=createApplyJobs({root,onSelectionChange:item=>changes.push(item?.id)}),a=job('a','https://employer.test/a'),b=job('b','https://employer.test/b','queued');
-  const state={candidate:{id:'one',name:'Test'},jobs:[a,b],pending:new Set(),currentTabUrl:'https://employer.test/b?utm_source=mail'};
-  view.render(state);assert.equal(view.selected().id,'b');assert.equal(root.querySelector('#apply-company').textContent,'Employer b');assert.equal(root.querySelector('.apply-job-picker').hidden,false);assert.equal(root.querySelector('#apply-resume').disabled,true);
-  assert.equal(root.querySelector('#apply-update').disabled,false,'An unprepared job can accept manually generated JSON');
+test('webpage matching selects a prepared job, omits unprepared jobs, and respects explicit selection',async t=>{
+  const win=await workspace(t),root=win.document,view=createApplyJobs({root}),a=job('a','https://employer.test/a'),b=job('b','https://employer.test/b');
+  const draft=job('draft','https://employer.test/draft','queued');
+  const state={candidate:{id:'one',name:'Test'},jobs:[a,b,draft],pending:new Set(),currentTabUrl:'https://employer.test/b?utm_source=mail'};
+  view.render(state);assert.equal(view.selected().id,'b');assert.equal(root.querySelector('#apply-company').textContent,'Employer b');assert.equal(root.querySelector('.apply-job-picker').hidden,false);assert.equal(root.querySelector('#apply-resume').disabled,false);
+  assert.equal(root.querySelector('#apply-job-select option[value=draft]'),null);
+  assert.equal(root.querySelector('#apply-update').disabled,false);
   assert.equal(root.querySelector('#apply-copy').dataset.request,'b');assert.equal(root.querySelector('#apply-copy').textContent.trim(),'Copy');
   view.render({...state,pending:new Set(['copy-prompt:b'])});assert.equal(root.querySelector('#apply-copy').disabled,true);
   view.select('a');view.render(state);assert.equal(view.selected().id,'a','A manual choice stays selected on the same webpage');
@@ -35,14 +38,14 @@ test('autofill header permits retries and switching from a previous application'
   const queued=autofillPresentation(job('not-ready','https://employer.test/b','queued'),null);assert.equal(queued.disabled,false);assert.equal(queued.status,'Ready to fill saved profile details');
 });
 
-test('saved document buttons depend on each document rather than the generation or salary status',async t=>{
-  const win=await workspace(t),root=win.document,view=createApplyJobs({root}),saved=job('saved','https://employer.test/job','attention');
+test('a ready job exposes its saved documents and disappears if they become stale',async t=>{
+  const win=await workspace(t),root=win.document,view=createApplyJobs({root}),saved=job('saved','https://employer.test/job');
   saved.resume={title:'Saved resume'};saved.coverLetterEnabled=true;saved.coverLetter='Saved cover letter';
   const value={candidate:{id:'one',name:'Test'},jobs:[saved],pending:new Set(),currentTabUrl:saved.input.job.url};
   view.render(value);assert.equal(root.querySelector('#apply-download').disabled,false);assert.equal(root.querySelector('#apply-letter-download').disabled,false);assert.equal(root.querySelector('#apply-resume').disabled,false);
-  view.render({...value,jobs:[{...saved,resume:null}]});assert.equal(root.querySelector('#apply-download').disabled,true);assert.equal(root.querySelector('#apply-letter-download').disabled,false,'a saved letter can download independently');
-  view.render({...value,jobs:[{...saved,documentsStale:true}]});assert.equal(root.querySelector('#apply-download').disabled,true);assert.equal(root.querySelector('#apply-letter-download').disabled,true);
+  view.render({...value,jobs:[{...saved,coverLetterEnabled:false}]});assert.equal(root.querySelector('#apply-download').disabled,false);assert.equal(root.querySelector('#apply-letter-download').disabled,true);
   view.render({...value,pending:new Set(['download-resume:saved'])});assert.equal(root.querySelector('#apply-download').disabled,true);assert.equal(root.querySelector('#apply-letter-download').disabled,false);
+  view.render({...value,jobs:[{...saved,documentsStale:true}]});assert.equal(view.selected(),undefined);assert.equal(root.querySelector('#apply-setup').hidden,true);
 });
 
 test('header opens the local profile, preserves its initial, and saves the shared theme',async()=>{

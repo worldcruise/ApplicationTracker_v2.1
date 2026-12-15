@@ -4,9 +4,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import { Window } from 'happy-dom';
 import { applyFixture } from './helpers/apply-dock-fixture.mjs';
-import { mountDockDashboard } from '../extension/studio/dock-dashboard-view.js';
-import { DOCK_APPLY_OPERATIONS } from '../extension/studio/dock-apply-service.js';
-import { DASHBOARD_OPERATIONS } from '../extension/studio/reference-dashboard-access.js';
+import { mountDockDashboard } from '#runtime/studio/dock-dashboard-view.js';
+import { DOCK_APPLY_OPERATIONS } from '#runtime/studio/dock-apply-service.js';
+import { DASHBOARD_OPERATIONS } from '#runtime/studio/reference-dashboard-access.js';
 
 async function until(check){for(let i=0;i<80;i++){if(await check())return;await delay(10);}throw Error('Expected application state did not arrive.');}
 test('Apply excludes stale resumes and removes a job when its status stops being Ready',async t=>{
@@ -76,7 +76,10 @@ test('Dashboard Apply to Job opens the template in place and preserves Dashboard
 
 test('Fill all respects selected fields and manual answers while attaching both saved documents',async t=>{
  const app=await applyFixture(t),employer=app.employer('<form><label>First name *<input name="firstName"></label><label>Email<input type="email" name="email" required></label><label>Resume<input type="file" name="resume"></label><label>Cover letter file<input type="file" name="letter"></label><label>Cover letter<textarea name="letter-text"></textarea></label><label>Why this role?<textarea name="why" required></textarea></label></form>');
- const job=await app.ready(await app.create());app.serviceDeps.renderCoverLetter=async()=>({text:'My saved letter',resumeBase64:btoa('%PDF cover letter'),fileName:'Cover letter.pdf'});app.restart();
+ const ready=await app.ready(await app.create());
+ const updated=await app.mutate('update',ready,{...ready,cvJsonRaw:ready.resume.cvJsonRaw,coverLetterEnabled:true,coverLetterRaw:'My saved letter'});
+ const job=updated.jobs.find(item=>item.id===ready.id);
+ app.serviceDeps.renderCoverLetter=async()=>({text:'My saved letter',resumeBase64:btoa('%PDF cover letter'),fileName:'Cover letter.pdf'});app.restart();
  const inspected=await app.request('DOCK_APPLY_INSPECT'),why=inspected.fields.find(field=>field.label==='Why this role?');
  await app.request('DOCK_APPLY_START',{jobId:job.id,tabId:7,fieldKeys:[why.key],answers:{[why.key]:'My reviewed answer'}});await app.settled();
  assert.equal(employer.page.document.querySelector('[name="firstName"]').value,'');assert.equal(employer.page.document.querySelector('[name="email"]').value,'');assert.equal(employer.page.document.querySelector('[name="why"]').value,'My reviewed answer');

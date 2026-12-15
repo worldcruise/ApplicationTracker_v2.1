@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {createApplyForm} from '../extension/studio/dock-apply-form.js';
+import {createApplyForm} from '#runtime/studio/dock-apply-form.js';
 
 function fixture(t,html){const win=new Window({url:'https://employer.test/apply'});t.after(()=>win.happyDOM.abort());win.document.body.innerHTML=html;return {win,doc:win.document,form:createApplyForm(win.document)};}
 

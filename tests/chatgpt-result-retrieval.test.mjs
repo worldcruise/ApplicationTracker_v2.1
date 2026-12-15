@@ -1,10 +1,9 @@
+import { providerContext } from './helpers/provider-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {generationPrompt,validateGeneration} from '../extension/ai-apply/src/generation-data.mjs';
-import {DOCUMENT_CONTRACT_VERSION} from '../extension/ai-apply/src/document-contract.mjs';
+import {generationPrompt,validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
+import {DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
 
 const job={id:'job',input:{prompt:'My resume template',profile:{name:'Candidate'},job:{company:'Employer',role:'Engineer',url:'https://example.test/job',description:'Build reliable services.'}}};
 const result={job:{company:'Employer',title:'Engineer',applyUrl:'https://example.test/job',description:'Build reliable services.',salary:{min:0,max:0,currency:'USD',period:'year',sourceText:''}}};
@@ -14,8 +13,7 @@ async function fixture(t){
   win.HTMLElement.prototype.getClientRects=function(){return [{}];};
   const doc=win.document;doc.body.innerHTML='<main></main><form><textarea id="prompt-textarea"></textarea><button data-testid="send-button" disabled>Send</button></form>';
   const run={id:'run',jobId:job.id,prompt:generationPrompt(job,'run',{selectedModules:['job']}),outputFormat:'combined-json',documentContractVersion:DOCUMENT_CONTRACT_VERSION,sendIntentAt:1,submittedAt:2,baseline:{users:0,answers:0}};
-  const context=vm.createContext({document:doc,window:win,location:win.location,Node:win.Node,NodeFilter:win.NodeFilter,getComputedStyle:win.getComputedStyle.bind(win),run,__techIntChatAdapterV2:{ChatGPTAdapter:class{},findEditor:()=>doc.querySelector('textarea'),findSend:()=>doc.querySelector('[data-testid=send-button]'),enabled:node=>!!node&&!node.disabled,isGenerating:()=>!!doc.querySelector('[data-testid=stop-button]')}});
-  for(const file of ['generation-dom.js','generation-chatgpt.js'])vm.runInContext(await readFile('extension/ai-apply/src/'+file,'utf8'),context);
+  const context=await providerContext(win, 'chatgpt', { run });
   function user(text=run.prompt,id='current'){
     const article=doc.createElement('article');article.dataset.messageAuthorRole='user';article.dataset.messageId=id;article.textContent=text;doc.querySelector('main').append(article);return article;
   }
@@ -27,21 +25,22 @@ async function fixture(t){
     else article.querySelector('code').textContent=raw;
     if(streaming)article.dataset.isStreaming='true';doc.querySelector('main').append(article);return article;
   }
-  const capture=()=>context.AiAgentChatGPTGeneration.answer(run);
+  const capture=()=>context.AiAgentChatGPTReply.answer(run);
   return {win,doc,run,context,user,reply,capture};
 }
 
 test('ChatGPT returns a complete JSON reply with an empty composer and no response toolbar',async t=>{
   const f=await fixture(t);f.user();f.reply();
   const answer=f.capture();assert.equal(answer.diagnostics.userMatched,true);assert.equal(answer.complete,true);
-  assert.equal(answer.diagnostics.completionBasis,'matching-json');
+  assert.equal(answer.diagnostics.completionBasis,'idle-reply');
+  assert.equal(answer.responseMatched,true);
   assert.deepEqual(validateGeneration(answer.raw,job,'run','combined-json',{selectedModules:['job']},{contractVersion:DOCUMENT_CONTRACT_VERSION}).document,result);
 });
 
 test('hidden retained conversation messages do not make a new chat look like existing history',async t=>{
   const f=await fixture(t);const user=f.user('Old question'),reply=f.reply();
   user.hidden=true;reply.setAttribute('aria-hidden','true');
-  const baseline=f.context.AiAgentChatGPTGeneration.baseline();assert.equal(baseline.users,0);assert.equal(baseline.answers,0);
+  const baseline=f.context.AiAgentChatGPTReply.baseline();assert.equal(baseline.users,0);assert.equal(baseline.answers,0);
   f.user();f.reply();assert.equal(f.capture().complete,true);
 });
 
@@ -62,7 +61,7 @@ test('paragraph reflow does not lose the submitted prompt anchor',async t=>{
 test('history re-rendering uses the last user message ID instead of an obsolete count',async t=>{
   const f=await fixture(t),previous=f.user('Previous unrelated question','previous');
   f.reply({job:{company:'Wrong old company'}});
-  const baseline=f.context.AiAgentChatGPTGeneration.baseline();assert.equal(baseline.lastUserKey,'message:previous');
+  const baseline=f.context.AiAgentChatGPTReply.baseline();assert.equal(baseline.lastUserKey,'message:previous');
   f.run.baseline={...baseline,users:8,answers:8};
   f.user();f.reply();const answer=f.capture();assert.notEqual(answer.user,previous);assert.equal(answer.complete,true);assert.deepEqual(JSON.parse(answer.raw),result);
 });
@@ -81,14 +80,14 @@ test('hidden duplicate code blocks are not concatenated into a second JSON objec
 test('completed JSON is not held by a disabled Stop control or leftover streaming styling',async t=>{
   const f=await fixture(t);f.user();const reply=f.reply();reply.classList.add('result-streaming');
   const stop=f.doc.createElement('button');stop.dataset.testid='stop-button';stop.disabled=true;f.doc.querySelector('form').append(stop);
-  const answer=f.capture();assert.equal(answer.complete,true);assert.equal(f.context.AiAgentChatGPTGeneration.busy(answer),false);
+  const answer=f.capture();assert.equal(answer.complete,true);assert.equal(f.context.AiAgentChatGPTReply.busy(answer),false);
 });
 
 test('a finished turn response toolbar overrides a stale streaming attribute',async t=>{
   const f=await fixture(t);f.user();const reply=f.reply(result,{streaming:true});
   const copy=f.doc.createElement('button');copy.dataset.testid='copy-turn-action-button';copy.textContent='Copy response';reply.prepend(copy);
   const answer=f.capture();assert.equal(answer.complete,true);assert.equal(answer.diagnostics.completionControl,true);
-  assert.equal(f.context.AiAgentChatGPTGeneration.busy(answer),false);
+  assert.equal(f.context.AiAgentChatGPTReply.busy(answer),false);
 });
 
 test('an enabled Stop control still blocks retrieval of a reply that is being generated',async t=>{
@@ -104,11 +103,13 @@ test('a later question generating cannot block retrieval of this finished turn',
   const answer=f.capture();assert.equal(answer.complete,true);assert.deepEqual(JSON.parse(answer.raw),result);
 });
 
-test('streaming and a partial object remain pending; the finished object becomes retrievable',async t=>{
+test('streaming remains pending and incomplete JSON cannot pass validation after streaming',async t=>{
   const f=await fixture(t);f.user();const reply=f.reply(result,{mirror:true,streaming:true});
   assert.equal(f.capture().complete,false);
   delete reply.dataset.isStreaming;assert.equal(f.capture().complete,true);
-  reply.querySelector('.cm-content').textContent='{"job":';assert.equal(f.capture().complete,false);
+  reply.querySelector('.cm-content').textContent='{"job":';
+  const incomplete=f.capture();assert.equal(incomplete.responseMatched,false);
+  assert.throws(()=>validateGeneration(incomplete.raw,job,'run','combined-json',{selectedModules:['job']},{contractVersion:DOCUMENT_CONTRACT_VERSION}));
 });
 
 test('an old identical prompt, a different prompt and a later unrelated reply are not retrieved',async t=>{

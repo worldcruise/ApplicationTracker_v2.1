@@ -29,7 +29,7 @@ Explicit document downloads can request renewed folder access in the visible UI.
 
 ## Restoring the dock
 
-`extension/studio/dock-state.js` stores navigation separately from running operations. Session storage holds each window's state, and local storage holds the most recent view as a restart fallback.
+`extension/src/platform/chrome/dock-state.js` stores navigation separately from running operations. Session storage holds each window's state, and local storage holds the most recent view as a restart fallback.
 
 The dock restores its last top-level page. Apply restores its active tab, selected job, search, status filter, scroll positions, and chat-pane visibility. A saved job selection is restored only when it is compatible with the current application page. Applications retains its existing session-backed detail and draft state. Meetings restores its selected meeting, detail/history tab, and list position. Explicit navigation and the capture shortcut take precedence over remembered navigation.
 

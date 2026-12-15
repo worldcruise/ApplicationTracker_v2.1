@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { IDBFactory } from 'fake-indexeddb';
-import { createStudioStorage } from '../extension/studio/storage.js';
-import { emptyProfile, normalizeProfile, profileToStudio, studioToProfile } from '../extension/studio/profile-model.js';
-import {withProfileResumeJSON} from '../extension/studio/profile-resume-json.js';
-import { createProfileRepository } from '../extension/studio/profile-repository.js';
-import { openStudioPreview } from '../extension/studio/dock.js';
-import { openWebStudioPreview } from '../extension/studio/web-preview.js';
-import {saveDefaultExportRoot} from '../extension/studio/default-export-root.js';
-import {createQueueDirectoryStore} from '../extension/studio/queue-export-folder.js';
+import { createStudioStorage } from '#runtime/studio/storage.js';
+import { emptyProfile, normalizeProfile, profileToStudio, studioToProfile } from '#runtime/studio/profile-model.js';
+import {withProfileResumeJSON} from '#runtime/studio/profile-resume-json.js';
+import { createProfileRepository } from '#runtime/studio/profile-repository.js';
+import { openStudioPreview } from '#runtime/studio/dock.js';
+import { openWebStudioPreview } from '#runtime/studio/web-preview.js';
+import {saveDefaultExportRoot} from '#runtime/studio/default-export-root.js';
+import {createQueueDirectoryStore} from '#runtime/studio/queue-export-folder.js';
 
 function profile() {
   return { ...emptyProfile(), profileName: 'Engineering',

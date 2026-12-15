@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {configureApplyTools} from '../extension/studio/apply-tools-service.js';
-import {installDocumentPreviewOverlay} from '../extension/studio/page-document-preview.js';
+import {configureApplyTools} from '#runtime/studio/apply-tools-service.js';
+import {installDocumentPreviewOverlay} from '#runtime/studio/page-document-preview.js';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 function service(){

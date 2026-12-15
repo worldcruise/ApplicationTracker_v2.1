@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {meetingAlerts} from '../extension/studio/meeting-alerts.js';
-import {readWorkspaceSummary,summarizeQueue} from '../extension/studio/workspace-summary.js';
-import {isNativeDockSender,isWorkspaceRecordsSender} from '../extension/studio/reference-dashboard-access.js';
+import {meetingAlerts} from '#runtime/studio/meeting-alerts.js';
+import {readWorkspaceSummary,summarizeQueue} from '#runtime/studio/workspace-summary.js';
+import {isNativeDockSender,isWorkspaceRecordsSender} from '#runtime/studio/reference-dashboard-access.js';
 import {dockFixture} from './helpers/dock-records-fixture.mjs';
 import {createMeetingSamples} from './fixtures/meeting-samples.mjs';
 

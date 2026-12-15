@@ -1,16 +1,17 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Window} from 'happy-dom';
-import {connectTrackerWorkspace} from '../extension/ai-apply/src/autofill-workspace.mjs';
+import {connectTrackerWorkspace} from '#runtime/ai-apply/src/autofill-workspace.mjs';
 import {applyFixture} from './helpers/apply-dock-fixture.mjs';
 import {event} from './helpers/dock-records-fixture.mjs';
 
 const until=async check=>{for(let i=0;i<100;i++){if(await check())return;await delay(5);}throw Error('Autofill did not settle.');};
 const job={id:'one',state:'queued',input:{job:{url:'https://employer.test/jobs/one'}}};
 async function fixture(t,{selected=job,state,handle,studio={}}={}){
-  const win=new Window({url:'chrome-extension://test/ai-apply/index.html?windowId=41&nonce=test'});win.document.write(await readFile('extension/ai-apply/index.html','utf8'));
+  const win=new Window({url:'chrome-extension://test/ai-apply/index.html?windowId=41&nonce=test'});win.document.write(await readFile(runtimePath('ai-apply/index.html'),'utf8'));
   const previous=globalThis.document;globalThis.document=win.document;const calls=[],messages=event(),active=event(),updated=event();let tick;
   win.setInterval=callback=>{tick=callback;return 1;};win.clearInterval=()=>{};
   const current={candidate:{id:'profile'},run:null,tabs:[{id:7,windowId:41,url:job.input.job.url,active:true}],...state};

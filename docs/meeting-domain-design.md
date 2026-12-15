@@ -313,7 +313,7 @@ Do this once on initial load, including a reload, for each meeting column. Do no
 
 ## Storage, identity and service boundary
 
-This repository has a Chrome extension service worker, shared legacy application storage, and the extension-owned IndexedDB wrapper in `extension/studio/storage.js`. The first implementation should use those facilities rather than requiring a new hosted server.
+The Chrome extension service worker uses shared application storage and the extension-owned IndexedDB wrapper in `extension/src/platform/chrome/storage.js`. See the [current records service and storage boundary](runtime-architecture.md) for the implementation of this design.
 
 Also retain immutable submission bundles and transcript/message revision history. Proposed record keys in private IndexedDB are `application:<id>`, `meeting:<id>`, `conversation-message:<id>`, `transcript:<id>`, `post-meeting-review:<meetingId>:<scheduleVersion>`, `workflow-draft:<contextId>:<meetingId>:<scheduleVersion>`, `review-session:<id>`, `schedule-change:<id>`, `application-stage-change:<id>`, and `legacy-fragment:<id>`. Persist small application-to-meeting/message indexes transactionally. Large transcript/message bodies are loaded only when their tabs open; they are not included in board responses. Mock records use the same contracts but a separate partition and are excluded from real application statistics and sync.
 

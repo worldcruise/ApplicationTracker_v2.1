@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate} from 'node:timers/promises';
-import {createStudioHeaderPreferences} from '../extension/studio/studio-header-preferences.js';
-import {createStudioHeaderControls} from '../extension/studio/studio-header-controls.js';
+import {createStudioHeaderPreferences} from '#runtime/studio/studio-header-preferences.js';
+import {createStudioHeaderControls} from '#runtime/studio/studio-header-controls.js';
 
 function preferencesFixture(){
   const normalizeStyle=style=>({documentTemplate:structuredClone(style.documentTemplate),formattingOverrides:{headerAlignment:'center',bodyFontSize:10,...style.formattingOverrides}});

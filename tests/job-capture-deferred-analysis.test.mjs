@@ -1,15 +1,16 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {createStudio} from '../extension/ai-apply/src/studio.mjs';
-import {createJobQueue} from '../extension/ai-apply/src/job-queue.mjs';
-import {setQueueBackend} from '../extension/ai-apply/src/queue-store.mjs';
+import {createStudio} from '#runtime/ai-apply/src/studio.mjs';
+import {createJobQueue} from '#runtime/ai-apply/src/job-queue.mjs';
+import {setQueueBackend} from '#runtime/ai-apply/src/queue-store.mjs';
 import {dockFixture,event} from './helpers/dock-records-fixture.mjs';
 
 for(const sourceUrl of ['https://employer.test/job','https://hiring.cafe/?job=example'])test(`capture queues immediately with old AI setting enabled: ${sourceUrl}`,async t=>{
   const app=await dockFixture(t),win=new Window({url:'chrome-extension://test/ai-apply/index.html'});
-  win.document.write(await readFile('extension/ai-apply/index.html','utf8'));
+  win.document.write(await readFile(runtimePath('ai-apply/index.html'),'utf8'));
   const previous={document:globalThis.document,window:globalThis.window,chrome:globalThis.chrome};
   const fields={company:'Employer',role:'Engineer',url:sourceUrl,description:'Build reliable systems. Salary: USD 100000 per year'};
   const browser={...app.browser,permissions:{request:async()=>true},tabs:{...app.browser.tabs,onUpdated:event(),onRemoved:event(),get:async()=>({id:7,url:sourceUrl})},runtime:{...app.browser.runtime,sendMessage:async message=>message.type==='job.extract'?{ok:true,requestId:message.requestId,fields,cleanupEvidence:{context:'Original listing context'}}:{ok:true}}};

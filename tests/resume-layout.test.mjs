@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { layoutResumeParagraph, resumeSectionOrder, SKILLS_FIRST_TEMPLATES } from '../extension/studio/resume-layout.js';
-import { monthInputValue } from '../extension/studio/month-input.js';
+import { layoutResumeParagraph, resumeSectionOrder, SKILLS_FIRST_TEMPLATES } from '#runtime/studio/resume-layout.js';
+import { monthInputValue } from '#runtime/studio/month-input.js';
 import { resumeRenderer } from './helpers/resume-renderer.mjs';
 
 test('justified hanging bullets align continuation text and preserve natural final lines',()=>{

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { requireEmbeddedEditor } from '../extension/studio/editor-access.js';
+import { requireEmbeddedEditor } from '#runtime/studio/editor-access.js';
 
 test('only the current editor iframe inside its owned Resume Studio page can claim the window', async () => {
   const sender = { id: 'test', url: 'chrome-extension://test/workspace.html', frameId: 3, documentId: 'editor', tab: { id: 7, windowId: 41 } };

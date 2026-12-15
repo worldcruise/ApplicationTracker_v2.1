@@ -1,25 +1,26 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,access} from 'node:fs/promises';
-import {parseResumeFile} from '../extension/studio/resume-parser-service.js';
-import {parseResumeUpload} from '../extension/studio/resume-import-client.js';
-import {createMeetingWorkflowService,readMeetingWorkflow} from '../extension/studio/meeting-workflow-service.js';
-import {workflowVersion} from '../extension/studio/meeting-workflow-model.js';
-import {readDockMeetings,MEETING_EVENTS_KEY} from '../extension/studio/dock-meetings-data.js';
+import {parseResumeFile} from '#runtime/studio/resume-parser-service.js';
+import {parseResumeUpload} from '#runtime/studio/resume-import-client.js';
+import {createMeetingWorkflowService,readMeetingWorkflow} from '#runtime/studio/meeting-workflow-service.js';
+import {workflowVersion} from '#runtime/studio/meeting-workflow-model.js';
+import {readDockMeetings,MEETING_EVENTS_KEY} from '#runtime/studio/dock-meetings-data.js';
 import {event,memoryStorage,dockFixture} from './helpers/dock-records-fixture.mjs';
-import {initializeLocalApp} from '../extension/studio/initialize-local-app.js';
-import {createGenerationService} from '../extension/ai-apply/src/generation-service.mjs';
-import {createQuestionAnswerChat} from '../extension/studio/question-answer-chat.js';
+import {initializeLocalApp} from '#runtime/studio/initialize-local-app.js';
+import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
+import {createQuestionAnswerChat} from '#runtime/studio/question-answer-chat.js';
 
 test('runtime entries have no old injected application, account SDK, popup, or in-page dock',async()=>{
-  const manifest=JSON.parse(await readFile('extension/manifest.json','utf8'));
+  const manifest=JSON.parse(await readFile(runtimePath('manifest.json'),'utf8'));
   assert.equal(manifest.action.default_popup,undefined);assert.equal(manifest.author,undefined);assert.equal(manifest.homepage_url,undefined);
   assert.ok(!manifest.permissions.includes('cookies'));assert.ok(!manifest.permissions.includes('contextMenus'));
   assert.ok(manifest.content_scripts.every(entry=>!entry.js.some(file=>/content-scripts\/(content|inline-dock)\.js/.test(file))));
-  const worker=await readFile('extension/service-worker.js','utf8'),options=await readFile('extension/options.html','utf8');
+  const worker=await readFile(runtimePath('service-worker.js'),'utf8'),options=await readFile(runtimePath('options.html'),'utf8');
   assert.doesNotMatch(worker,/from ["']\.\/background\.js/);assert.doesNotMatch(options,/chunks\//);
   assert.match(options,/web-app\.js/);
-  for(const file of ['background.js','content-scripts/content.js','content-scripts/inline-dock.js','popup.html','chunks/options-DnVa9wE8.js'])await assert.rejects(access('extension/'+file));
+  for(const file of ['background.js','content-scripts/content.js','content-scripts/inline-dock.js','popup.html','chunks/options-DnVa9wE8.js'])await assert.rejects(access(runtimePath(file)));
 });
 
 test('installation initializes local defaults without replacing profiles or existing application data',async()=>{

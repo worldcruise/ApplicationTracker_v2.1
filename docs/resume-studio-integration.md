@@ -1,27 +1,24 @@
 # Resume Studio integration
 
-Application Tracker 2.1 retains SpeedyApply's web forms and application tracker,
-the `application-tracker-dock.html` reference Dashboard, and ResumeStudio 0.5.37's
-editor, document customization and renderer. Baseline and sibling projects are
-unchanged.
+Application Tracker v2.2 integrates employer forms and application tracking
+with the inherited Resume Studio editor, document customization, and renderer.
 
 ## Entry points
 
-- `dashboard.html` is the default Chrome side panel, generated from
-  `Baseline/application-tracker-dock.html` with local Lucide icons. Its Apply to Job
-  shortcut opens the prepared-queue Details / Autofill / Review flow in the dock.
+- `sidepanel.html` is Chrome's native dock. Its Dashboard uses markup generated
+  from `extension/src/templates/dashboard.html`. Its Apply to Job shortcut opens
+  the prepared-queue Details / Autofill / Review flow.
 - `options.html#/dashboard` uses its own original web Dashboard, chart, goal,
   recent applications and capture workflow, isolated from the dock's code and CSS.
 - `options.html#/` retains SpeedyApply's search, list and Manage actions.
-- `#/settings/profile` is the first/default Settings section; `#/settings/prompts`
-  imports the 2.0 prompt workflow; Autofill and eligible Premium settings remain.
+- `#/settings/profile` opens the active profile. `#/settings/ai/prompt` and
+  `#/settings/ai/autofill` open the prompt and autofill settings.
 - `preview.html` is the Resume Studio web page. The shared header stays above
   the document header and customization controls. **Input**, beside **Customize**,
   starts collapsed. Expanding it places the preview on the left 9/12 and the
   embedded `workspace.html` editor on the right 3/12. Narrow layouts stack the
   columns. The editor stays mounted while hidden to preserve drafts, preview
   ownership and export coordination.
-- `settings.html` retains advanced Studio settings outside primary navigation.
 - `offscreen.html` performs clipboard and PDF rendering operations.
 
 The reference dock's Quick Actions connect to existing pages. The web Dashboard
@@ -126,8 +123,7 @@ the PDF renderer uses packaged fonts. These checks do not install the extension
 or submit applications.
 
 `npm.cmd run check` validates packaged references and JavaScript syntax.
-`npm.cmd run build` produces `dist/autofill`; that path stays stable to preserve
-the existing unpacked extension identity. Reload the extension and refresh its
-open pages after rebuilding. Visual verification requires a connected Chrome
-session. Asset provenance remains in the packaged font manifest and
-`fonts/FONT-SOURCES.md`.
+`npm.cmd run build` produces `dist/autofill_test`. Reload **Application Tracker
+v2.2** in Chrome and refresh its open pages after rebuilding. Asset provenance
+is recorded in `extension/public/fonts/manifest.json` and
+`extension/public/fonts/FONT-SOURCES.md`.

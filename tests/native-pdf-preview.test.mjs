@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {mountNativePDF,pdfBytes} from '../extension/studio/native-pdf-view.js';
-import {createRecordPDFRenderer,registerDocumentPreviewRenderer} from '../extension/studio/document-preview-renderer.js';
-import {createDockRecordsService} from '../extension/studio/dock-records-service.js';
+import {mountNativePDF,pdfBytes} from '#runtime/studio/native-pdf-view.js';
+import {createRecordPDFRenderer,registerDocumentPreviewRenderer} from '#runtime/studio/document-preview-renderer.js';
+import {createDockRecordsService} from '#runtime/studio/dock-records-service.js';
 import {dockFixture} from './helpers/dock-records-fixture.mjs';
 
 test('native viewer retains the completed revision, ignores obsolete loads and revokes all URLs',async t=>{

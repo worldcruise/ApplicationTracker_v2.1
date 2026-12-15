@@ -1,11 +1,12 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setImmediate } from 'node:timers/promises';
 import vm from 'node:vm';
 import test from 'node:test';
-import { createWebHeader, WEB_PAGES } from '../extension/studio/web-header.js';
-import { APP_NAME, APP_ICON } from '../extension/studio/branding.js';
-import {createSettingsNavigation} from '../extension/studio/prompt-settings.js';
+import { createWebHeader, WEB_PAGES } from '#runtime/studio/web-header.js';
+import { APP_NAME, APP_ICON } from '#runtime/studio/branding.js';
+import {createSettingsNavigation} from '#runtime/studio/prompt-settings.js';
 
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return [];
@@ -20,7 +21,7 @@ function text(tree) {
 }
 
 test('Resume Studio keeps its editor mounted beside the preview without the previous dock', async () => {
- const source=await readFile('extension/workspace.js','utf8');
+ const source=await readFile(runtimePath('workspace.js'),'utf8');
  const start=source.indexOf('function Py(){'),end=source.indexOf('var _d=',start);
  const noop=()=>{},jsx=(type,props)=>({type,props:props||{}});
  const candidate={document:{candidate:{id:'one',name:'Candidate'}}};let state=0;
@@ -37,7 +38,7 @@ test('Resume Studio keeps its editor mounted beside the preview without the prev
 });
 
 test('Resume Studio keeps its collapsed input editor mounted while preview is still connecting', async () => {
-  const source = await readFile('extension/preview.js', 'utf8');
+  const source = await readFile(runtimePath('preview.js'), 'utf8');
   const first = source.indexOf('function V2('), last = source.indexOf('(0,J1.createRoot)', first);
   const jsx = (type, props) => ({ type, props: props || {} });
   const context = vm.createContext({ $t: { jsx, jsxs: jsx }, je: { useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}], useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: () => {} },
@@ -52,7 +53,7 @@ test('Resume Studio keeps its collapsed input editor mounted while preview is st
 });
 
 test('Resume Studio input starts collapsed and toggles independently of Customize without removing its editor', async () => {
-  const source = await readFile('extension/preview.js', 'utf8');
+  const source = await readFile(runtimePath('preview.js'), 'utf8');
   const first = source.indexOf('function V2('), last = source.indexOf('(0,J1.createRoot)', first);
   const jsx = (type, props) => ({ type, props: props || {} });
   const slots = []; let cursor = 0;
@@ -97,7 +98,7 @@ test('Resume Studio input starts collapsed and toggles independently of Customiz
 });
 
 test('ready Resume Studio exposes PDF export only in the preview top bar', async () => {
-  const source = await readFile('extension/preview.js', 'utf8');
+  const source = await readFile(runtimePath('preview.js'), 'utf8');
   const first = source.indexOf('function V2('), last = source.indexOf('(0,J1.createRoot)', first);
   const jsx = (type, props) => ({ type, props: props || {} }); let state = 0, started = 0;
   const context = vm.createContext({ $t: { jsx, jsxs: jsx }, je: { useState: initial => [state++ === 1 ? { workspaceId: '41', candidateId: 'one', draftId: 'draft', status: 'waiting' } : typeof initial === 'function' ? initial() : initial, () => {}], useRef: value => ({ current: value }), useCallback: fn => fn, useEffect: () => {} },
@@ -106,7 +107,7 @@ test('ready Resume Studio exposes PDF export only in the preview top bar', async
   const tree = context.V2(), toolbar = nodes(tree).find(node => node.props.className === 'preview-export-controls');
   const buttons = nodes(toolbar).filter(node => node.props['aria-label'] === 'Export PDF');
   assert.equal(buttons.length, 1); buttons[0].props.onClick(); assert.equal(started, 1);
-  const editor = await readFile('extension/workspace.js', 'utf8');
+  const editor = await readFile(runtimePath('workspace.js'), 'utf8');
   const editorView = editor.slice(editor.indexOf('function Vy('), editor.indexOf('function qy('));
   assert.ok(!editorView.includes('(ky,'));
 });

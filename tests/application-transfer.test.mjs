@@ -4,10 +4,10 @@ import {Window} from 'happy-dom';
 import {setTimeout as delay} from 'node:timers/promises';
 import {dockFixture} from './helpers/dock-records-fixture.mjs';
 import {resumeRenderer} from './helpers/resume-renderer.mjs';
-import {applicationsJson,parseApplicationImport,APPLICATION_TRANSFER_TYPE} from '../extension/studio/application-transfer.js';
-import {downloadRecordsCsv,recordsCsv} from '../extension/studio/record-export.js';
-import {openQueueImport} from '../extension/studio/queue-import-dialog.js';
-import {mountJobRecords} from '../extension/studio/job-records-view.js';
+import {applicationsJson,parseApplicationImport,APPLICATION_TRANSFER_TYPE} from '#runtime/studio/application-transfer.js';
+import {downloadRecordsCsv,recordsCsv} from '#runtime/studio/record-export.js';
+import {openQueueImport} from '#runtime/studio/queue-import-dialog.js';
+import {mountJobRecords} from '#runtime/studio/job-records-view.js';
 
 const basic=(url='https://example.test/imported')=>({company:'Example, Inc.',role:'Engineer',url,description:'Build products.\nReview designs.',salary:'USD 100000'});
 const importRows=(app,rows,mutationId=crypto.randomUUID())=>app.request('DOCK_RECORDS_MUTATE',{action:'import',type:'applications',rows,mutationId});

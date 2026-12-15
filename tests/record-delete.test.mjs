@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {deletionRecords,applicationCreatedAt} from '../extension/studio/record-dates.js';
+import {deletionRecords,applicationCreatedAt} from '#runtime/studio/record-dates.js';
 
 const now=Date.parse('2026-11-12T18:00:00Z'),hours=3600000;
 const rows=[1,24,25,168,169,720,721,2160,2161].map(age=>({id:String(age),type:'applications',company:'Company',role:'Engineer',createdAt:new Date(now-age*hours).toISOString(),updatedAt:new Date(now+age*hours).toISOString()}));

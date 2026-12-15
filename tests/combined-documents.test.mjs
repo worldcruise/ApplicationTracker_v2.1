@@ -1,16 +1,15 @@
+import { providerContext } from './helpers/provider-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {generationPrompt,validateGeneration,combinedDocumentObject} from '../extension/ai-apply/src/generation-data.mjs';
-import {normalizeWritingPrompts,WORKFLOW_PROMPTS_KEY} from '../extension/ai-apply/src/writing-prompts.mjs';
-import {exportDocuments} from '../extension/ai-apply/src/document-export.mjs';
-import {createGenerationService} from '../extension/ai-apply/src/generation-service.mjs';
+import {generationPrompt,validateGeneration,combinedDocumentObject} from '#runtime/ai-apply/src/generation-data.mjs';
+import {normalizeWritingPrompts,WORKFLOW_PROMPTS_KEY} from '#runtime/ai-apply/src/writing-prompts.mjs';
+import {exportDocuments} from '#runtime/ai-apply/src/document-export.mjs';
+import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
 import {memoryStorage,event} from './helpers/dock-records-fixture.mjs';
-import {buildPrompt} from '../extension/studio/resume-prompt-builder.js';
-import {DOCUMENT_CONTRACT_VERSION,finalDocumentContract,finalDocumentStructure,finalDocumentTemplateIssue,validateFinalDocumentShape} from '../extension/ai-apply/src/document-contract.mjs';
-import {parseManualResume} from '../extension/ai-apply/src/manual-documents.mjs';
+import {buildPrompt} from '#runtime/studio/resume-prompt-builder.js';
+import {DOCUMENT_CONTRACT_VERSION,finalDocumentContract,finalDocumentStructure,finalDocumentTemplateIssue,validateFinalDocumentShape} from '#runtime/ai-apply/src/document-contract.mjs';
+import {parseManualResume} from '#runtime/ai-apply/src/manual-documents.mjs';
 
 const profile={name:'Private Candidate',role:'Engineer',summary:'Builds systems.',skills:['JavaScript'],experience:[{title:'Engineer',company:'Previous Employer',startDate:'2020-01',endDate:'Present',location:'Remote',sentences:['Built services.']}],education:[{degree:'BSc',institution:'Example University',startDate:'2015',endDate:'2019'}],contact:{email:'private@example.test'}};
 const job={id:'job',manualChatUrl:'https://chatgpt.com/c/existing',input:{candidateId:'one',profile,prompt:'RESUME PROMPT',tailor:true,job:{company:'Employer',role:'Engineer',url:'https://example.test/job',description:'PRIVATE JD'}}};
@@ -25,7 +24,7 @@ function runStore(initial=[]){
 
 test('combined document prompts append the final JSON structure after the saved sections',()=>{
   const writing=normalizeWritingPrompts({resume:'CUSTOM JD RULE',coverLetter:'LETTER PROMPT',autofill:'UNRELATED'});
-  assert.equal(writing.jdAnalysis,'CUSTOM JD RULE');assert.match(generationPrompt(job,'internal-id',{includeCoverLetter:true},writing),/CUSTOM JD RULE\n\nTask 2 \(Resume\)\nRESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n==========\nfinal output\nOUTPUT CONTROLLER/);
+  assert.equal(writing.jdAnalysis,'CUSTOM JD RULE');assert.match(generationPrompt(job,'internal-id',{includeCoverLetter:true},writing),/CUSTOM JD RULE\n\nTask 2 \(Resume\)\nRESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n[\s\S]*?==========\nfinal output\nFINAL JSON STRUCTURE/);
   assert.doesNotMatch(generationPrompt(job,'internal-id',{includeCoverLetter:false},writing),/LETTER PROMPT/);
   assert.equal(normalizeWritingPrompts({jdAnalysis:'NEW',resume:'OLD'}).jdAnalysis,'NEW');
   assert.match(normalizeWritingPrompts().jdAnalysis,/one JSON object/);
@@ -53,9 +52,8 @@ for(const provider of ['chatgpt','deepseek'])test(`${provider} captures only the
   const run={id:'run',jobId:'job',prompt:'JD RULE\n\nRESUME PROMPT\n\nLETTER PROMPT',outputFormat:'combined-json',baseline:{users:1,answers:1},sendIntentAt:1};
   doc.getElementById('old-user').textContent=run.prompt;doc.getElementById('new-user').textContent=run.prompt;
   doc.getElementById('old-reply').textContent=JSON.stringify({...document,coverLetter:'Old letter'});doc.getElementById('new-reply').textContent=JSON.stringify(document);
-  const context=vm.createContext({document:doc,window:win,location:win.location,Node:win.Node,NodeFilter:win.NodeFilter,getComputedStyle:win.getComputedStyle.bind(win),run,__techIntChatAdapterV2:{ChatGPTAdapter:class{},findEditor:()=>doc.querySelector('textarea'),findSend:()=>doc.querySelector('button'),enabled:()=>true,isGenerating:()=>false}});
-  for(const file of ['generation-dom.js',`generation-${provider}.js`])vm.runInContext(await readFile('extension/ai-apply/src/'+file,'utf8'),context);
-  const capture=()=>vm.runInContext(`AiAgent${provider==='chatgpt'?'ChatGPT':'DeepSeek'}Generation.answer(run)`,context);
+  const context=await providerContext(win, provider, { run });
+  const capture=()=>(provider==='chatgpt'?context.AiAgentChatGPTReply:context.AiAgentDeepSeekGeneration).answer(run);
   let reply=capture();assert.equal(reply.user.id,'new-user');assert.equal(JSON.parse(reply.raw).coverLetter,document.coverLetter);assert.equal(reply.complete,true);
   doc.getElementById('new-user').remove();doc.getElementById('new-reply').closest('[data-message-author-role]').remove();
   reply=capture();assert.equal(Boolean(reply.user),false);assert.equal(reply.raw,'');
@@ -66,7 +64,7 @@ test('generation uses the selected resume prompt and collects the combined resul
   const browser={runtime:{id:'test',sendMessage:async()=>({})},storage:{local:memoryStorage({[WORKFLOW_PROMPTS_KEY]:{jdAnalysis:'JD RULE',coverLetter:'LETTER PROMPT'}}),session:memoryStorage({})},windows:{update:async()=>({})},tabs:{onUpdated:events,onRemoved:events,query:async()=>[tab],get:async()=>tab,update:async(id,patch)=>Object.assign(tab,patch),sendMessage:async()=>({})},scripting:{executeScript:async()=>[{result:{ready:true,busy:false,url:tab.url}}]}};
   let selected=0;
   const service=createGenerationService({browser,store,jobs:jobsStore(),readResumePrompt:async()=>{selected++;return 'SELECTED RESUME PROMPT';},onComplete:async run=>completed.push(run),uuid:()=> 'run'});t.after(()=>service.dispose());
-  await service.start(job.id,'chatgpt');assert.equal(selected,1);assert.match(store.state.runs[0].prompt,/JD RULE\n\nTask 2 \(Resume\)\nSELECTED RESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n==========\nfinal output\nOUTPUT CONTROLLER/);assert.equal(store.state.runs[0].documentContractVersion,DOCUMENT_CONTRACT_VERSION);
+  await service.start(job.id,'chatgpt');assert.equal(selected,1);assert.match(store.state.runs[0].prompt,/JD RULE\n\nTask 2 \(Resume\)\nSELECTED RESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n[\s\S]*?==========\nfinal output\nFINAL JSON STRUCTURE/);assert.equal(store.state.runs[0].documentContractVersion,DOCUMENT_CONTRACT_VERSION);
   assert.deepEqual(store.state.runs[0].selectedModules,['job','resume','coverLetter']);
   await browser.storage.local.set({documentSettings:{selectedModules:['coverLetter']}});
   const sender={id:'test',frameId:0,documentId:'doc',url:tab.url,tab:{id:7}};

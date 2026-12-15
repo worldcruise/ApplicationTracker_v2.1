@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IDBFactory } from 'fake-indexeddb';
-import { createStudioStorage } from '../extension/studio/storage.js';
+import { createStudioStorage } from '#runtime/studio/storage.js';
 
 test('Studio records persist across contexts and support Chrome-style key selection', async t => {
   const indexedDB = new IDBFactory();

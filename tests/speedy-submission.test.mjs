@@ -1,15 +1,16 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Window} from 'happy-dom';
-import {SPEEDY_SUBMISSION_RULES,speedyRuleForDocument} from '../extension/studio/speedy-submission-rules.js';
-import {speedyApplicationMetadata,speedySubmissionSnapshot,speedySubmissionControl} from '../extension/studio/speedy-submission-adapters.js';
-import {createSpeedySubmissionTracker} from '../extension/studio/speedy-submission-tracker.js';
+import {SPEEDY_SUBMISSION_RULES,speedyRuleForDocument} from '#runtime/studio/speedy-submission-rules.js';
+import {speedyApplicationMetadata,speedySubmissionSnapshot,speedySubmissionControl} from '#runtime/studio/speedy-submission-adapters.js';
+import {createSpeedySubmissionTracker} from '#runtime/studio/speedy-submission-tracker.js';
 import {applyFixture} from './helpers/apply-dock-fixture.mjs';
-import {referenceDashboardData} from '../extension/studio/reference-dashboard-data.js';
-import {AUTOFILL_SETTINGS_KEY} from '../extension/studio/autofill-settings.js';
-import {submissionAttemptId} from '../extension/studio/apply-navigation.js';
+import {referenceDashboardData} from '#runtime/studio/reference-dashboard-data.js';
+import {AUTOFILL_SETTINGS_KEY} from '#runtime/studio/autofill-settings.js';
+import {submissionAttemptId} from '#runtime/studio/apply-navigation.js';
 
 const receipts=[
  ['lever','https://jobs.lever.co/acme/123/thanks','<div class="thanks">Thanks!</div>'],
@@ -46,7 +47,7 @@ test('every restored platform references its original SpeedyApply adapter and no
  const original=await readFile('Baseline/SpeedyApply/content-scripts/content.js','utf8');
  assert.equal(SPEEDY_SUBMISSION_RULES.length,31);assert.equal(new Set(SPEEDY_SUBMISSION_RULES.map(rule=>rule.id)).size,31);
  for(const rule of SPEEDY_SUBMISSION_RULES)for(const symbol of rule.source.split(' / '))assert.ok(original.includes('function '+symbol+'(')||original.includes('function '+symbol+'{'),rule.id+': '+symbol);
- const manifest=JSON.parse(await readFile('extension/manifest.json','utf8'));assert.ok(manifest.content_scripts.every(script=>!script.js.includes('content-scripts/content.js')));
+ const manifest=JSON.parse(await readFile(runtimePath('manifest.json'),'utf8'));assert.ok(manifest.content_scripts.every(script=>!script.js.includes('content-scripts/content.js')));
 });
 
 test('original metadata preserves the Greenhouse embedded requisition, company and role',t=>{

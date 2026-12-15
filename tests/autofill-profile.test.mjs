@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {createApplyForm} from '../extension/studio/dock-apply-form.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {createApplyForm} from '#runtime/studio/dock-apply-form.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 
 function fixture(t,html){const page=new Window({url:'https://employer.test/apply'});t.after(()=>page.happyDOM.abort());page.document.body.innerHTML=html;const profile=emptyProfile();Object.assign(profile.nameData,{firstName:'Jordan',lastName:'Taylor'});Object.assign(profile.contactData,{phoneCountryCode:'+1',phoneNumber:'6505550123',email:'jordan@example.test'});Object.assign(profile.addressData,{line1:'12 Example Street',line2:'Suite 4',city:'Austin',state:'Texas',country:'United States of America',postalCode:'78701'});return{page,doc:page.document,form:createApplyForm(page.document),profile};}
 

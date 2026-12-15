@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createDocumentDownloads} from '../extension/ai-apply/src/document-downloads.mjs';
+import {createDocumentDownloads} from '#runtime/ai-apply/src/document-downloads.mjs';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 function fixture(t,settings={autoDownload:true,autoPreview:false}){

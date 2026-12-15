@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {configureAIApply} from '../extension/studio/ai-apply-service.js';
+import {configureAIApply} from '#runtime/studio/ai-apply-service.js';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 test('current extension pages own manual autofill; website-embedded copies are rejected',async()=>{

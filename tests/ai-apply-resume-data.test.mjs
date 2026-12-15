@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aiProfile} from '../extension/studio/ai-apply-model.js';
-import {normalizeProfile} from '../extension/ai-apply/src/resume-data.mjs';
-import {normalizeExperienceSentences} from '../extension/ai-apply/src/experience-text.mjs';
-import {parseManualResume} from '../extension/ai-apply/src/manual-documents.mjs';
-import {generationPrompt} from '../extension/ai-apply/src/generation-data.mjs';
-import {cleanupInput} from '../extension/ai-apply/src/job-cleanup.mjs';
+import {aiProfile} from '#runtime/studio/ai-apply-model.js';
+import {normalizeProfile} from '#runtime/ai-apply/src/resume-data.mjs';
+import {normalizeExperienceSentences} from '#runtime/ai-apply/src/experience-text.mjs';
+import {parseManualResume} from '#runtime/ai-apply/src/manual-documents.mjs';
+import {generationPrompt} from '#runtime/ai-apply/src/generation-data.mjs';
+import {cleanupInput} from '#runtime/ai-apply/src/job-cleanup.mjs';
 
 const profile=sentences=>({name:'Test Candidate',role:'Engineer',summary:'Builds reliable software.',skills:['JavaScript'],
   experience:[{title:'Engineer',company:'Previous Employer',startDate:'2024-01',endDate:'Present',sentences}],education:[]});

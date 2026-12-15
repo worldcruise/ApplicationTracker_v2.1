@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseResumeUpload} from '../extension/studio/resume-import-client.js';
-import {prepareResumeProfile} from '../extension/studio/single-profile-service.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {parseResumeUpload} from '#runtime/studio/resume-import-client.js';
+import {prepareResumeProfile} from '#runtime/studio/single-profile-service.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 
 const input={fileName:'resume.pdf',base64:btoa('%PDF-1.7 synthetic resume')};
 const profile={nameData:{firstName:'Parsed',lastName:'Person',preferredName:false},skillsData:['Python','SQL'],jobData:[{company:'Acme',jobTitle:'Engineer',location:'Boston',startDate:'01/2020',endDate:'12/2022',currentlyWorkHere:false,description:'• Built reliable services.\n• Improved latency.'}],educationData:[{school:'University of North Florida',degree:"Bachelor's",fieldOfStudy:'Science in Electrical Engineering',currentlyAttending:false}]};

@@ -1,17 +1,18 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {createManualRetrieval} from '../extension/ai-apply/src/manual-retrieval.mjs';
-import {createGenerationService} from '../extension/ai-apply/src/generation-service.mjs';
-import {DOCUMENT_CONTRACT_VERSION} from '../extension/ai-apply/src/document-contract.mjs';
-import {createJobQueue} from '../extension/ai-apply/src/job-queue.mjs';
-import {createQueueStore,setQueueBackend} from '../extension/ai-apply/src/queue-store.mjs';
+import {createManualRetrieval} from '#runtime/ai-apply/src/manual-retrieval.mjs';
+import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
+import {DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
+import {createJobQueue} from '#runtime/ai-apply/src/job-queue.mjs';
+import {createQueueStore,setQueueBackend} from '#runtime/ai-apply/src/queue-store.mjs';
 import {dockFixture,event,memoryStorage} from './helpers/dock-records-fixture.mjs';
-import {createGenerationStore} from '../extension/ai-apply/src/generation-store.mjs';
+import {createGenerationStore} from '#runtime/ai-apply/src/generation-store.mjs';
 import {IDBFactory} from 'fake-indexeddb';
-import {createDocumentDownloads} from '../extension/ai-apply/src/document-downloads.mjs';
-import {exportDocuments} from '../extension/ai-apply/src/document-export.mjs';
+import {createDocumentDownloads} from '#runtime/ai-apply/src/document-downloads.mjs';
+import {exportDocuments} from '#runtime/ai-apply/src/document-export.mjs';
 
 const resume={company:'Employer',title:'Engineer',summary:'Manually retrieved resume.',skills:[],experience:[],education:[]};
 const rawJob={company:'Employer',role:'Engineer',description:'Build reliable systems.',url:'https://employer.test/manual'};
@@ -137,7 +138,7 @@ test('manual retrieval works after Copy without starting an AI generation',async
 
 async function popup(t,saveResult){
   const win=new Window(),previous=globalThis.document;t.after(()=>{globalThis.document=previous;win.happyDOM.abort();});
-  win.document.body.innerHTML=(await readFile('extension/ai-apply/index.html','utf8')).match(/<dialog id="manual-retrieval-dialog"[\s\S]*?<\/dialog>/)[0];globalThis.document=win.document;
+  win.document.body.innerHTML=(await readFile(runtimePath('ai-apply/index.html'),'utf8')).match(/<dialog id="manual-retrieval-dialog"[\s\S]*?<\/dialog>/)[0];globalThis.document=win.document;
   const dialog=win.document.querySelector('dialog');dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new win.Event('close'));};
   const request={id:'job',updatedAt:1,input:{profile:{name:'Candidate',role:'Engineer',summary:'Builds systems.',skills:[],experience:[],education:[]},job:rawJob}};
   let saved=0;const view=createManualRetrieval({getRequest:()=>request,saveResult,openDialog:()=>dialog.open=true,onSaved:()=>saved++});

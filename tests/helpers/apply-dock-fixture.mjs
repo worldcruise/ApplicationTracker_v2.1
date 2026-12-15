@@ -1,8 +1,8 @@
 import { Window } from 'happy-dom';
 import { dockFixture } from './dock-records-fixture.mjs';
-import { createDockApplyService } from '../../extension/studio/dock-apply-service.js';
-import { createApplyForm } from '../../extension/studio/dock-apply-form.js';
-import { emptyProfile } from '../../extension/studio/profile-model.js';
+import { createDockApplyService } from '#runtime/studio/dock-apply-service.js';
+import { createApplyForm } from '#runtime/studio/dock-apply-form.js';
+import { emptyProfile } from '#runtime/studio/profile-model.js';
 
 export async function applyFixture(t) {
   const base=await dockFixture(t),{browser,deps,storage}=base;

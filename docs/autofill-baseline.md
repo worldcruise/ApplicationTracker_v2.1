@@ -35,13 +35,13 @@ Manual recording remains available from a queued job's Details through Mark as a
 
 | File | Responsibility |
 | --- | --- |
-| extension/ai-apply/src/autofill-workspace.mjs | Autofill and AI actions, inspection, answer retrieval, and native workspace connection |
-| extension/ai-apply/src/autofill-form-review.mjs | Question accordions, selection, answer drafts, and verified filled checks |
-| extension/ai-apply/src/tracker.css | Apply workspace and button styling |
-| extension/studio/dock-apply-service.js | Shared profile, documents, run lifecycle and recording |
-| extension/studio/dock-apply-form.js | Employer form scan, values, choices and uploads |
-| extension/studio/question-answer-chat.js | Selected-question prompts, provider adapters, and answer validation |
-| extension/studio/apply-navigation.js | Apply, Next, Submit and confirmation signals |
-| extension/studio/speedy-submission-tracker.js | Dock-independent platform submission observation |
+| extension/src/modules/autofill/autofill-workspace.mjs | Autofill and AI actions, inspection, answer retrieval, and native workspace connection |
+| extension/src/modules/autofill/autofill-form-review.mjs | Question accordions, selection, answer drafts, and verified filled checks |
+| extension/public/ai-apply/src/tracker.css | Apply workspace and button styling |
+| extension/src/services/apply/dock-apply-service.js | Shared profile, documents, run lifecycle and recording |
+| extension/src/modules/autofill/dock-apply-form.js | Employer form scan, values, choices and uploads |
+| extension/src/modules/answer-drafting/question-answer-chat.js | Selected-question prompts, provider adapters, and answer validation |
+| extension/src/modules/submission-tracking/apply-navigation.js | Apply, Next, Submit and confirmation signals |
+| extension/src/modules/submission-tracking/speedy-submission-tracker.js | Dock-independent platform submission observation |
 
 See [submission integration](speedy-submission-integration.md) and [runtime architecture](runtime-architecture.md).

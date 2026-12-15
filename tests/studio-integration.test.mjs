@@ -1,34 +1,37 @@
-import {createStudioHeaderPreferences} from '../extension/studio/studio-header-preferences.js';
-import {createProfileResumeRenderer} from '../extension/studio/profile-resume-renderer.js';
-import {configureMeetingWorkflow} from "../extension/studio/meeting-workflow-service.js";
-import {initializeLocalApp} from "../extension/studio/initialize-local-app.js";
-import {registerAIClipboard} from '../extension/studio/ai-clipboard-offscreen.js';
-import {configureNativePanel} from '../extension/studio/native-panel-service.js';
-import {createRecordPDFRenderer,registerDocumentPreviewRenderer} from '../extension/studio/document-preview-renderer.js';
-import {createPromptRepository as createApplicationPromptRepository} from '../extension/studio/prompt-repository.js';
+import { runtimePath } from '../scripts/paths.mjs';
+import {createStudioHeaderPreferences} from '#runtime/studio/studio-header-preferences.js';
+import {createProfileResumeRenderer} from '#runtime/studio/profile-resume-renderer.js';
+import {configureMeetingWorkflow} from "#runtime/studio/meeting-workflow-service.js";
+import {initializeLocalApp} from "#runtime/studio/initialize-local-app.js";
+import {registerAIClipboard} from '#runtime/studio/ai-clipboard-offscreen.js';
+import {configureNativePanel} from '#runtime/studio/native-panel-service.js';
+import {configureSupabaseConnection} from '#runtime/studio/supabase-connection.js';
+import {configureWorkspaceServices} from '#runtime/studio/workspace-services.js';
+import {createRecordPDFRenderer,registerDocumentPreviewRenderer} from '#runtime/studio/document-preview-renderer.js';
+import {createPromptRepository as createApplicationPromptRepository} from '#runtime/studio/prompt-repository.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import test from 'node:test';
 import { IDBFactory } from 'fake-indexeddb';
-import { createStudioStorage } from '../extension/studio/storage.js';
-import { openStudioDock, openDashboard } from '../extension/studio/dock.js';
-import { createProfileRepository } from '../extension/studio/profile-repository.js';
-import { emptyProfile } from '../extension/studio/profile-model.js';
-import { openWebStudioPreview } from '../extension/studio/web-preview.js';
-import { isPromptSettingsSender, PROMPT_SETTINGS_OPERATIONS } from '../extension/studio/settings-access.js';
-import {configurePromptSettingsBridge} from '../extension/studio/prompt-settings-bridge.js';
-import { buildPrompt } from '../extension/studio/prompt-settings.js';
-import { requireEmbeddedEditor } from '../extension/studio/editor-access.js';
-import { DASHBOARD_OPERATIONS, isNativeDockSender, WEB_RECORD_OPERATIONS, isWorkspaceRecordsSender, isSubmittedPreviewSender } from '../extension/studio/reference-dashboard-access.js';
-import { handleCaptureHotkey } from '../extension/studio/capture-hotkey.js';
-import { createDockRecordsService, DOCK_RECORD_OPERATIONS } from '../extension/studio/dock-records-service.js';
-import {createQueueResumeExports} from '../extension/studio/queue-resume-export.js';
-import { createDockApplyService, DOCK_APPLY_OPERATIONS } from '../extension/studio/dock-apply-service.js';
-import { resumeSectionOrder, skillsFirstTemplate, layoutResumeParagraph } from '../extension/studio/resume-layout.js';
+import { createStudioStorage } from '#runtime/studio/storage.js';
+import { openStudioDock, openDashboard } from '#runtime/studio/dock.js';
+import { createProfileRepository } from '#runtime/studio/profile-repository.js';
+import { emptyProfile } from '#runtime/studio/profile-model.js';
+import { openWebStudioPreview } from '#runtime/studio/web-preview.js';
+import { isPromptSettingsSender, PROMPT_SETTINGS_OPERATIONS } from '#runtime/studio/settings-access.js';
+import {configurePromptSettingsBridge} from '#runtime/studio/prompt-settings-bridge.js';
+import { buildPrompt } from '#runtime/studio/prompt-settings.js';
+import { requireEmbeddedEditor } from '#runtime/studio/editor-access.js';
+import { DASHBOARD_OPERATIONS, isNativeDockSender, WEB_RECORD_OPERATIONS, isWorkspaceRecordsSender, isSubmittedPreviewSender } from '#runtime/studio/reference-dashboard-access.js';
+import { handleCaptureHotkey } from '#runtime/studio/capture-hotkey.js';
+import { createDockRecordsService, DOCK_RECORD_OPERATIONS } from '#runtime/studio/dock-records-service.js';
+import {createQueueResumeExports} from '#runtime/studio/queue-resume-export.js';
+import { createDockApplyService, DOCK_APPLY_OPERATIONS } from '#runtime/studio/dock-apply-service.js';
+import { resumeSectionOrder, skillsFirstTemplate, layoutResumeParagraph } from '#runtime/studio/resume-layout.js';
 import {resumeRenderer} from './helpers/resume-renderer.mjs';
-import {createSingleProfileService,isProfileSettingsSender,PROFILE_OPERATIONS} from '../extension/studio/single-profile-service.js';
+import {createSingleProfileService,isProfileSettingsSender,PROFILE_OPERATIONS} from '#runtime/studio/single-profile-service.js';
 
 test('the actual worker accepts native panel requests and retires the website message bridge',async t=>{
   const app=await coordinator(t),sender={id:app.chrome.runtime.id,url:app.chrome.runtime.getURL('sidepanel.html'),frameId:0,documentId:'native-document'};
@@ -87,11 +90,14 @@ async function coordinator(t, {withProfile=true}={}) {
     },
     downloads: { search: async () => [], onChanged: event(), onCreated: event(), onErased: event() },
     commands: { onCommand: event() },
+    alarms: { onAlarm: event(), clear: async () => true },
   };
   await chrome.storage.local.set({'meeting-mock-cards:v1':[],'meeting-mock-cards:version':6});
   const sandbox = vm.createContext({ resumeSectionOrder, skillsFirstTemplate, chrome, studioStorage, createProfileRepository, createDockRecordsService, saveDockApplication:async input=>{const raw=chrome.storage.local.values.appliedList||[];await chrome.storage.local.set({appliedList:[{jobTitle:input.jobTitle,jobLink:input.jobLink,companyName:input.companyName,companyLink:input.companyLink,profileName:input.profileDetails.profileName,status:'applied',date:input.appliedDate.toString()},...raw]});},syncDockApplication:async()=>{},deleteDockApplication:async()=>{},openWebStudioPreview, requireEmbeddedEditor, handleCaptureHotkey, DASHBOARD_OPERATIONS, WEB_RECORD_OPERATIONS,isSubmittedPreviewSender:sender=>isSubmittedPreviewSender(sender,chrome),isWorkspaceRecordsSender:sender=>isWorkspaceRecordsSender(sender,chrome),isNativeDockSender: sender => isNativeDockSender(sender, chrome), isPromptSettingsSender: sender => isPromptSettingsSender(sender, chrome), PROMPT_SETTINGS_OPERATIONS, crypto: webcrypto, TextEncoder, TextDecoder, URL, console, structuredClone, setTimeout, clearTimeout });
   Object.assign(sandbox,{createStudioHeaderPreferences,createProfileResumeRenderer,buildStudioPrompt:buildPrompt,createRecordPDFRenderer,configureNativePanel,configurePromptSettingsBridge,configureAIApply:()=>({}),configureMeetingWorkflow,initializeLocalApp,parseResumeUpload:(input,{parse,fallback})=>(parse||fallback)(input),createSingleProfileService,isProfileSettingsSender:sender=>isProfileSettingsSender(sender,chrome),PROFILE_OPERATIONS,createApplicationPromptRepository,createQueueResumeExports,createDockApplyService,parseResumeFile:async()=>({}),generateDockAnswer:async()=>''});
-  const source = (await readFile('extension/service-worker.js', 'utf8')).replace(/^import[^\n]+\n/gm, '');
+  sandbox.configureSupabaseConnection = browser => configureSupabaseConnection(browser, { storage: memoryStorage() });
+  sandbox.configureWorkspaceServices = configureWorkspaceServices;
+  const source = (await readFile(runtimePath('service-worker.js'), 'utf8')).replace(/^import[^\n]+\n/gm, '');
   vm.runInContext(source, sandbox);
   const workspace = { id: chrome.runtime.id, url: chrome.runtime.getURL('workspace.html'), frameId: 1, documentId: 'editor-document', tab: { id: 100, windowId: 41 } };
   const identity = { workspaceId: '41', workspaceInstanceId: crypto.randomUUID() };
@@ -115,7 +121,7 @@ test('the Profile page replaces a resume through the actual worker without creat
   const initial=await app.request('PROFILE_STATE',{},sender);assert.equal(initial.ok,true,initial.error?.message);
   const updated=await app.request('PROFILE_RESUME_UPLOAD',{base64:'cGRm',fileName:'replacement.pdf',expectedRevision:initial.result.candidate.revision,mutationId:crypto.randomUUID()},sender);
   assert.equal(updated.ok,true,updated.error?.message);assert.equal(updated.result.candidate.id,initial.result.candidate.id);assert.equal(updated.result.candidate.profile.nameData.firstName,'Resume');assert.equal(app.chrome.storage.local.values.profile.resumeData.fileName,'replacement.pdf');
-  const profiles=await app.request('DASHBOARD_STATE',{}, {id:app.chrome.runtime.id,url:app.chrome.runtime.getURL('sidepanel.html'),frameId:0});assert.equal(profiles.result.candidates.length,1);
+  const profiles=await app.request('DASHBOARD_STATE',{}, {id:app.chrome.runtime.id,url:app.chrome.runtime.getURL('sidepanel.html'),frameId:0});assert.equal(profiles.result.candidate.id,initial.result.candidate.id);
   assert.equal(await app.request('PROFILE_STATE',{}, {...sender,url:'https://example.test/job'}),null);
   assert.equal(await app.request('PROFILE_STATE',{}, {...sender,url:app.chrome.runtime.getURL('options.html#/settings/prompts')}),null);
 });
@@ -178,7 +184,7 @@ test('dock CV input uses the real CV validator and snapshot without replacing St
 
 test('queue download renders real CV and letter PDFs through the worker and writes only those files with receipts',async t=>{
   const {request,chrome,sandbox}=await coordinator(t),{runtime:offscreen}=await resumeRenderer(),files=new Map(),receipts=new Map();
-  offscreen.fetch=async url=>{const file=await readFile(`extension/fonts/${String(url).split('/').at(-1)}`);return {ok:true,arrayBuffer:async()=>file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength)};};
+  offscreen.fetch=async url=>{const file=await readFile(runtimePath(`fonts/${String(url).split('/').at(-1)}`));return {ok:true,arrayBuffer:async()=>file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength)};};
   const companyDirectory={async getFileHandle(name,options={}){if(!files.has(name)&&!options.create)throw new DOMException('Missing','NotFoundError');return {getFile:async()=>files.get(name),createWritable:async()=>{let pending;return {write:async blob=>{pending=blob;},close:async()=>files.set(name,pending),abort:async()=>{}};}};}};
   const sender={id:chrome.runtime.id,url:chrome.runtime.getURL('sidepanel.html'),frameId:0},created=await request('DOCK_RECORDS_MUTATE',{action:'create',mutationId:crypto.randomUUID(),fields:{company:'Job Company',role:'Engineer',url:'https://example.test/download',description:'Job context stays out of the downloaded files.'}},sender),job=created.result.jobs[0];
   const root={id:'queue-export-root',candidateId:job.candidateId,preference:'Resumes',name:'Resumes',handle:{name:'Resumes',queryPermission:async()=> 'granted',getDirectoryHandle:async()=>companyDirectory}};
@@ -221,7 +227,7 @@ test('reference dashboards read the single profile while other pages cannot use 
   const { request, chrome } = await coordinator(t);
   const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('sidepanel.html'), frameId: 0 };
   const loaded = await request('DASHBOARD_STATE', {}, sender);
-  assert.equal(loaded.ok, true); assert.equal(loaded.result.candidates.length, 1);
+  assert.equal(loaded.ok, true); assert.equal(loaded.result.candidate.document.candidate.name, 'Existing Autofill profile');
   const document = { schemaVersion: 2, kind: 'application-tracker-candidate', candidate: { id: 'dashboard-profile', name: 'Another Candidate' } };
   await request('CANDIDATE_IMPORT', { raw: JSON.stringify(document), filename: 'profile.json', mutationId: crypto.randomUUID() });
   assert.equal(chrome.storage.local.values.profile.profileName, 'Existing Autofill profile');
@@ -361,7 +367,7 @@ test('owned Studio prompt selection preserves the single profile and its drafts'
   assert.equal(copied.ok, true, copied.error?.message);
   assert.equal(copied.result.templateId, template.id);
   assert.match(copied.result.manualText, /STUDIO PROMPT[\s\S]*Keep this job description/);
-  const rejected = await request('CANDIDATE_SELECT', {candidateId:'another-profile'});assert.equal(rejected.ok,false);assert.equal(rejected.error.code,'SINGLE_PROFILE');
+  const rejected = await request('CANDIDATE_SELECT', {candidateId:'another-profile'});assert.equal(rejected.ok,false);assert.equal(rejected.error.code,'INVALID_REQUEST');
   const restored = (await request('WORKSPACE_BOOTSTRAP')).result;
   assert.equal(restored.candidate.id, initial.candidate.id);
   assert.equal(restored.studio.record.draft.jobInputRaw, draft.jobInputRaw);
@@ -381,7 +387,7 @@ test('legacy Studio profile routes still open SpeedyApply profile pages', async 
 });
 
 test('embedded editor settings flush accepts its owning page and rejects other tabs and stale owners', async () => {
-  const source = await readFile('extension/preview.js', 'utf8');
+  const source = await readFile(runtimePath('preview.js'), 'utf8');
   const first = source.indexOf('function dS('), last = source.indexOf('function hS(', first);
   let listener, flushed = 0;
   const chrome = { runtime: { id: 'test', getURL: file => `chrome-extension://test/${file}`, onMessage: { addListener: fn => { listener = fn; } } },
@@ -453,10 +459,10 @@ test('the imported document renderer produces a PDF from a candidate and CV snap
     fetch: async url => {
       const file = new URL(url).pathname.replace(/^\//, '');
       assert.ok(file.startsWith('fonts/'), `Renderer attempted an unexpected request: ${file}`);
-      return new Response(await readFile(`extension/${file}`));
+      return new Response(await readFile(runtimePath(`${file}`)));
     },
   });
-  vm.runInContext((await readFile('extension/offscreen.js', 'utf8')).replace(/^import[^\n]+\n/gm, ''), renderer);
+  vm.runInContext((await readFile(runtimePath('offscreen.js'), 'utf8')).replace(/^import[^\n]+\n/gm, ''), renderer);
   const response = await new Promise(resolve => {
     let accepted = false;
     for (const listener of messages.listeners) {

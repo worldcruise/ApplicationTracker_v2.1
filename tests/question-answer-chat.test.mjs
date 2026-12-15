@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {answerBatchPrompt,validateAnswerBatch,createQuestionAnswerChat,sendQuestionBatch,readQuestionBatch} from '../extension/studio/question-answer-chat.js';
+import {answerBatchPrompt,validateAnswerBatch,createQuestionAnswerChat,sendQuestionBatch,readQuestionBatch} from '#runtime/studio/question-answer-chat.js';
 import {memoryStorage} from './helpers/dock-records-fixture.mjs';
 import vm from 'node:vm';
 const job={id:'job-1',input:{profile:{name:'Applicant',resumeData:{resumeBase64:'PRIVATE_FILE_BYTES'}},job:{company:'Employer',role:'Engineer'}}};
@@ -25,8 +25,9 @@ test('answer batches exclude file bytes and require every selected question and 
 });
 
 test('ChatGPT sending preserves unsent drafts and uses the native adapter without replacing drafts',async()=>{
- let sent=0,options;const editor={value:'My unfinished message'},adapter={login:()=>false,editor:()=>editor,busy:()=>false};
- const context={run:{id:'run',provider:'chatgpt',prompt:'Questions'},AbortController,AiAgentChatGPTGeneration:adapter,__techIntChatAdapterV2:{ChatGPTAdapter:class{async send(prompt,signal,value){sent++;options=value;assert.equal(prompt,'Questions');}}}};
+ let sent=0,options;const editor={value:'My unfinished message'},adapter={login:()=>false,editor:()=>editor,busy:()=>false,
+   async send(run,value){sent++;options=value;assert.equal(run.prompt,'Questions');}};
+ const context={run:{id:'run',provider:'chatgpt',prompt:'Questions'},AbortController,AiAgentChatGPTReply:adapter};
  await assert.rejects(vm.runInNewContext(`(${sendQuestionBatch.toString()})(run)`,context),/unsent draft/);assert.equal(sent,0);assert.equal(editor.value,'My unfinished message');
  editor.value='';assert.equal((await vm.runInNewContext(`(${sendQuestionBatch.toString()})(run)`,context)).ready,true);assert.equal(sent,1);assert.equal(options.replaceDraft,false);
 });

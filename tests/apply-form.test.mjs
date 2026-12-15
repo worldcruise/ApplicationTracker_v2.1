@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Window} from 'happy-dom';
-import {createApplyForm} from '../extension/studio/dock-apply-form.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {createApplyForm} from '#runtime/studio/dock-apply-form.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 
 test('form bridge fills explicit facts, preserves existing values and leaves consent and custom answers for review',async t=>{
   const page=new Window({url:'https://example.test/apply'});t.after(()=>page.happyDOM.abort());

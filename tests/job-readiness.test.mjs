@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isJobReady} from '../extension/ai-apply/src/job-readiness.mjs';
-import {createJobQueue} from '../extension/ai-apply/src/job-queue.mjs';
-import {createQueueStore,setQueueBackend} from '../extension/ai-apply/src/queue-store.mjs';
+import {isJobReady} from '#runtime/ai-apply/src/job-readiness.mjs';
+import {createJobQueue} from '#runtime/ai-apply/src/job-queue.mjs';
+import {createQueueStore,setQueueBackend} from '#runtime/ai-apply/src/queue-store.mjs';
 import {dockFixture} from './helpers/dock-records-fixture.mjs';
 
 const resume={company:'Employer',title:'Engineer',summary:'Prepared resume.',skills:[],experience:[],education:[]};

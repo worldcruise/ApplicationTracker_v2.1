@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readCoverLetter} from '../extension/studio/cover-letter-import.js';
+import {readCoverLetter} from '#runtime/studio/cover-letter-import.js';
 
 test('cover letters accept text and Markdown and reject unsupported or oversized files', async()=>{
   for(const name of ['letter.txt','letter.MD']) assert.equal(await readCoverLetter({name,size:5,text:async()=> 'Hello'}),'Hello');

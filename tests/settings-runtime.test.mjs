@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {memoryStorage} from './helpers/dock-records-fixture.mjs';
 import {applyFixture} from './helpers/apply-dock-fixture.mjs';
-import {createDockState} from '../extension/studio/dock-state.js';
-import {mountDockDashboard} from '../extension/studio/dock-dashboard-view.js';
-import {normalizeDocumentSettings,patchDocumentSettings} from '../extension/ai-apply/src/document-settings.mjs';
-import {selectedDocumentSettings} from '../extension/ai-apply/src/generation-selection.mjs';
-import {AUTOFILL_SETTINGS_KEY} from '../extension/studio/autofill-settings.js';
-import {answerBatchPrompt} from '../extension/studio/question-answer-chat.js';
+import {createDockState} from '#runtime/studio/dock-state.js';
+import {mountDockDashboard} from '#runtime/studio/dock-dashboard-view.js';
+import {normalizeDocumentSettings,patchDocumentSettings} from '#runtime/ai-apply/src/document-settings.mjs';
+import {selectedDocumentSettings} from '#runtime/ai-apply/src/generation-selection.mjs';
+import {AUTOFILL_SETTINGS_KEY} from '#runtime/studio/autofill-settings.js';
+import {answerBatchPrompt} from '#runtime/studio/question-answer-chat.js';
 
 test('document and prompt checkboxes share one selection without changing an existing request snapshot',()=>{
  const original=normalizeDocumentSettings({selectedModules:['job','resume','coverLetter'],includeCoverLetter:false,formats:['pdf','json']});assert.equal(original.includeCoverLetter,true);

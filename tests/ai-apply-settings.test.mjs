@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {webcrypto} from 'node:crypto';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
-import {PROMPT_SETTINGS_KEY,normalizePromptSettings,connectPromptSettings,prompts} from '../extension/ai-apply/src/studio-prompts.mjs';
-import {createChatProviders} from '../extension/ai-apply/src/chat-providers.mjs';
-import {connectKeywordPreferences} from '../extension/ai-apply/src/keyword-preferences.mjs';
-import {openDocumentPreview} from '../extension/ai-apply/src/document-preview-tabs.mjs';
-import {savedPDFPreview} from '../extension/ai-apply/src/saved-pdf-preview.mjs';
-import {readAIApplyPDF} from '../extension/studio/ai-apply-pdf-preview.js';
-import {configurePromptSettingsBridge} from '../extension/studio/prompt-settings-bridge.js';
-import {profileEditorValue} from '../extension/studio/profile-resume-page.js';
+import {PROMPT_SETTINGS_KEY,normalizePromptSettings,connectPromptSettings,prompts} from '#runtime/ai-apply/src/studio-prompts.mjs';
+import {createChatProviders} from '#runtime/ai-apply/src/chat-providers.mjs';
+import {connectKeywordPreferences} from '#runtime/ai-apply/src/keyword-preferences.mjs';
+import {openDocumentPreview} from '#runtime/ai-apply/src/document-preview-tabs.mjs';
+import {savedPDFPreview} from '#runtime/ai-apply/src/saved-pdf-preview.mjs';
+import {readAIApplyPDF} from '#runtime/studio/ai-apply-pdf-preview.js';
+import {configurePromptSettingsBridge} from '#runtime/studio/prompt-settings-bridge.js';
+import {profileEditorValue} from '#runtime/studio/profile-resume-page.js';
 
 function browserFixture(seed={}){const changed=event();return {runtime:{getURL:file=>'chrome-extension://test/'+file},storage:{local:memoryStorage(seed,changed,'local'),onChanged:changed}};}
 

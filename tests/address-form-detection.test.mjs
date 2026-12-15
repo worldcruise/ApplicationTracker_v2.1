@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {createApplyForm} from '../extension/studio/dock-apply-form.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {createApplyForm} from '#runtime/studio/dock-apply-form.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 import {applyFixture} from './helpers/apply-dock-fixture.mjs';
 
 function profile(){const value=emptyProfile();Object.assign(value.addressData,{line1:'12 Example Street',line2:'Suite 4',city:'Austin',state:'Texas',postalCode:'78701',country:'United States of America'});return value;}

@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {readFile} from 'node:fs/promises';
-import {configureApplyTools,questionDraftPrompt,stageQuestionDraft} from '../extension/studio/apply-tools-service.js';
-import {sendQuestionBatch} from '../extension/studio/question-answer-chat.js';
-import {mountAutofillProfile} from '../extension/ai-apply/src/profile-editor.mjs';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {configureApplyTools,questionDraftPrompt,stageQuestionDraft} from '#runtime/studio/apply-tools-service.js';
+import {sendQuestionBatch} from '#runtime/studio/question-answer-chat.js';
+import {mountAutofillProfile} from '#runtime/ai-apply/src/profile-editor.mjs';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
 

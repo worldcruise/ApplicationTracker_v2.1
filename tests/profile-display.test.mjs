@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createProfileNameLookup} from '../extension/studio/profile-display.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {createProfileNameLookup} from '#runtime/studio/profile-display.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 
 test('candidate names resolve complete profile names without renaming stored aliases',()=>{
   const profile={...emptyProfile(),profileName:'Default',nameData:{firstName:'Jordan',middleName:'Patrick',lastName:'Taylor',preferredName:false}};

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDocumentDirectoryWriter,requestDocumentExportAccess} from '../extension/studio/document-export-directory.js';
-import {createDocumentDownloads} from '../extension/ai-apply/src/document-downloads.mjs';
-import {DEFAULT_EXPORT_ROOT_KEY} from '../extension/studio/default-export-root.js';
-import {documentFilename} from '../extension/ai-apply/src/document-export.mjs';
-import {exportDocuments} from '../extension/ai-apply/src/document-export.mjs';
+import {createDocumentDirectoryWriter,requestDocumentExportAccess} from '#runtime/studio/document-export-directory.js';
+import {createDocumentDownloads} from '#runtime/ai-apply/src/document-downloads.mjs';
+import {DEFAULT_EXPORT_ROOT_KEY} from '#runtime/studio/default-export-root.js';
+import {documentFilename} from '#runtime/ai-apply/src/document-export.mjs';
+import {exportDocuments} from '#runtime/ai-apply/src/document-export.mjs';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 function folder(name,permission='granted'){

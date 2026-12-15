@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {setTimeout as delay} from 'node:timers/promises';
-import {emptyProfile,profileToStudio} from '../extension/studio/profile-model.js';
-import {withProfileResumeJSON} from '../extension/studio/profile-resume-json.js';
-import {createProfileResumeRenderer} from '../extension/studio/profile-resume-renderer.js';
-import {createSingleProfileService} from '../extension/studio/single-profile-service.js';
-import {profileStudioResumePreview} from '../extension/ai-apply/src/resume-profile-upload.mjs';
-import {mountAutofillProfile} from '../extension/ai-apply/src/profile-editor.mjs';
+import {emptyProfile,profileToStudio} from '#runtime/studio/profile-model.js';
+import {withProfileResumeJSON} from '#runtime/studio/profile-resume-json.js';
+import {createProfileResumeRenderer} from '#runtime/studio/profile-resume-renderer.js';
+import {createSingleProfileService} from '#runtime/studio/single-profile-service.js';
+import {profileStudioResumePreview} from '#runtime/ai-apply/src/resume-profile-upload.mjs';
+import {mountAutofillProfile} from '#runtime/ai-apply/src/profile-editor.mjs';
 
 function source(){const profile=emptyProfile();profile.nameData.firstName='Jordan';profile.nameData.lastName='Taylor';profile.contactData.email='jordan@example.test';profile.jobData=[{company:'Example',jobTitle:'Engineer',location:'Boston',startDate:'2020-01',endDate:'',currentlyWorkHere:true,description:'• Built reliable systems.\n- Reviewed designs.'}];profile.educationData=[{school:'Example University',degree:"Bachelor's",fieldOfStudy:'Engineering',startDate:'2014-09',endDate:'2018-05',currentlyAttending:false}];profile.skillsData=['JavaScript'];profile.resumeData={resumeBase64:btoa('%PDF-1.7 original upload'),fileName:'Original.pdf',fileSize:25,dateUploaded:'2026-11-01'};return profile;}
 

@@ -3,8 +3,9 @@ import path from 'node:path';
 import { isMain, projectRoot } from './paths.mjs';
 
 export function validateVersion(version) {
-  if (!/^2\.1\.(0|[1-9]\d*)$/.test(version) || Number(version.split('.')[2]) > 65535) {
-    throw new Error('Use an Application Tracker version of 2.1.x with a numeric patch from 0 to 65535.');
+  if (typeof version !== 'string' || !/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(version) ||
+    version === '0.0.0' || version.split('.').some(part => Number(part) > 65535)) {
+    throw new Error('Use a nonzero MAJOR.MINOR.PATCH version with numbers from 0 to 65535.');
   }
   return version;
 }
@@ -12,8 +13,12 @@ export function validateVersion(version) {
 export async function setProjectVersion(requested, root = projectRoot) {
   const files = ['package.json', 'package-lock.json', 'extension/manifest.json'];
   const [pkg, lock, manifest] = await Promise.all(files.map(async file => JSON.parse(await readFile(path.join(root, file), 'utf8'))));
-  const current = requested ? null : validateVersion(pkg.version);
-  const version = validateVersion(requested || `2.1.${Number(current.split('.')[2]) + 1}`);
+  let version = requested;
+  if (!version) {
+    const [major, minor, patch] = validateVersion(pkg.version).split('.');
+    version = [major, minor, Number(patch) + 1].join('.');
+  }
+  validateVersion(version);
   if (!lock.packages?.['']) throw new Error('The package lock is missing its root package.');
   pkg.version = lock.version = lock.packages[''].version = manifest.version = manifest.version_name = version;
   for (const [index, value] of [pkg, lock, manifest].entries()) {

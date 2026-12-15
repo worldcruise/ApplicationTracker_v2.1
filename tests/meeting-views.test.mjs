@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMeetingSamples} from './fixtures/meeting-samples.mjs';
-import {projectMeetingRecords,meetingRecordUpdate} from '../extension/studio/meeting-model.js';
-import {meetingMonthDays,shiftMeetingMonth,meetingsOnDay,meetingEvents,calendarMeetingData,meetingProgressData,validMeetingView,sortMeetingProgress} from '../extension/studio/meeting-views-model.js';
-import {calendarPeriodDays,shiftCalendarDate,calendarTimeSegments} from '../extension/studio/meeting-calendar-model.js';
+import {projectMeetingRecords,meetingRecordUpdate} from '#runtime/studio/meeting-model.js';
+import {meetingMonthDays,shiftMeetingMonth,meetingsOnDay,meetingEvents,calendarMeetingData,meetingProgressData,validMeetingView,sortMeetingProgress} from '#runtime/studio/meeting-views-model.js';
+import {calendarPeriodDays,shiftCalendarDate,calendarTimeSegments} from '#runtime/studio/meeting-calendar-model.js';
 
 const now=Date.parse('2026-11-10T16:00:00Z');
 test('removed web Board and Extension preferences fall back to Calendar',()=>{

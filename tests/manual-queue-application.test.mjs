@@ -1,17 +1,18 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
 import {dockFixture,event} from './helpers/dock-records-fixture.mjs';
-import {createJobQueue} from '../extension/ai-apply/src/job-queue.mjs';
-import {setQueueBackend} from '../extension/ai-apply/src/queue-store.mjs';
-import {createStudio} from '../extension/ai-apply/src/studio.mjs';
-import {configureApplyTools} from '../extension/studio/apply-tools-service.js';
+import {createJobQueue} from '#runtime/ai-apply/src/job-queue.mjs';
+import {setQueueBackend} from '#runtime/ai-apply/src/queue-store.mjs';
+import {createStudio} from '#runtime/ai-apply/src/studio.mjs';
+import {configureApplyTools} from '#runtime/studio/apply-tools-service.js';
 
 const until=async fn=>{for(let i=0;i<150;i++){if(await fn())return;await new Promise(resolve=>setTimeout(resolve,5));}throw Error('Manual application did not settle.');};
 
 async function fixture(t,{resume=true}={}){
- const app=await dockFixture(t),win=new Window({url:'chrome-extension://dock-test/ai-apply/index.html?windowId=41'});win.document.write(await readFile('extension/ai-apply/index.html','utf8'));
+ const app=await dockFixture(t),win=new Window({url:'chrome-extension://dock-test/ai-apply/index.html?windowId=41'});win.document.write(await readFile(runtimePath('ai-apply/index.html'),'utf8'));
  let record=await app.create('manual-transfer');if(resume)record=await app.ready(record);
  const saved=await app.mutate('update',record,{...record,cvJsonRaw:record.resume?.cvJsonRaw||'',coverLetterRaw:'My submitted cover letter.',coverLetterEnabled:true,salary:'USD 120000 / year',notes:'Keep these notes.'});record=saved.jobs.find(job=>job.id===record.id);
  const previous={document:globalThis.document,window:globalThis.window,location:globalThis.location,chrome:globalThis.chrome},messages=event(),calls=[];

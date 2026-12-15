@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readSavedQueueFile} from '../extension/studio/saved-queue-file.js';
+import {readSavedQueueFile} from '#runtime/studio/saved-queue-file.js';
 
 test('queue imports read the actual completed PDF from its candidate-owned export folder',async()=>{
   const job={candidateId:'one',resume:{export:{state:'complete',bindingId:'root',companyFolder:'Employer',fileName:'resume.pdf'}}},opened=[];

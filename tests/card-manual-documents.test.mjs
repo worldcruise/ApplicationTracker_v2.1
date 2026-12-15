@@ -1,12 +1,13 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {createQueueDocuments} from '../extension/ai-apply/src/queue-documents.mjs';
-import {parseManualDocuments,manualDocumentValue} from '../extension/ai-apply/src/manual-documents.mjs';
-import {createGenerationService} from '../extension/ai-apply/src/generation-service.mjs';
-import {createJobQueue} from '../extension/ai-apply/src/job-queue.mjs';
-import {setQueueBackend} from '../extension/ai-apply/src/queue-store.mjs';
+import {createQueueDocuments} from '#runtime/ai-apply/src/queue-documents.mjs';
+import {parseManualDocuments,manualDocumentValue} from '#runtime/ai-apply/src/manual-documents.mjs';
+import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
+import {createJobQueue} from '#runtime/ai-apply/src/job-queue.mjs';
+import {setQueueBackend} from '#runtime/ai-apply/src/queue-store.mjs';
 import {dockFixture,event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 const profile={name:'Test Candidate',role:'Engineer',summary:'Builds systems.',skills:[],experience:[],education:[]};
@@ -46,7 +47,7 @@ test('one JSON update saves job details and both documents atomically in the sha
 
 async function popup(t,saveDocuments){
   const win=new Window(),previous=globalThis.document;t.after(()=>{globalThis.document=previous;win.happyDOM.abort();});
-  win.document.body.innerHTML=(await readFile('extension/ai-apply/index.html','utf8')).match(/<dialog id="documents-dialog"[\s\S]*?<\/dialog>/)[0];globalThis.document=win.document;
+  win.document.body.innerHTML=(await readFile(runtimePath('ai-apply/index.html'),'utf8')).match(/<dialog id="documents-dialog"[\s\S]*?<\/dialog>/)[0];globalThis.document=win.document;
   const dialog=win.document.querySelector('dialog');dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new win.Event('close'));};
   let saved=0;const view=createQueueDocuments({queue:{saveDocuments},getRequest:()=>job,openDialog:()=>dialog.open=true,onSaved:()=>saved++});view.open(job.id);
   const input=win.document.querySelector('textarea'),form=win.document.querySelector('form'),save=win.document.querySelector('#documents-save'),status=win.document.querySelector('#documents-status');

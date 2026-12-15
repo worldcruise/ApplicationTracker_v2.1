@@ -1,17 +1,18 @@
-import {registerAIClipboard} from '../../extension/studio/ai-clipboard-offscreen.js';
+import { runtimePath } from '../../scripts/paths.mjs';
+import {registerAIClipboard} from '#runtime/studio/ai-clipboard-offscreen.js';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
-import { resumeSectionOrder, skillsFirstTemplate, layoutResumeParagraph } from '../../extension/studio/resume-layout.js';
-import {registerDocumentPreviewRenderer} from '../../extension/studio/document-preview-renderer.js';
+import { resumeSectionOrder, skillsFirstTemplate, layoutResumeParagraph } from '#runtime/studio/resume-layout.js';
+import {registerDocumentPreviewRenderer} from '#runtime/studio/document-preview-renderer.js';
 
 export async function resumeRenderer() {
   const renderer = vm.createContext({ resumeSectionOrder, skillsFirstTemplate, layoutResumeParagraph,registerAIClipboard,registerDocumentPreviewRenderer,
     chrome:{runtime:{id:'layout-test',getURL:path=>`chrome-extension://layout-test/${path}`,onMessage:{addListener(){}}}},
     crypto:webcrypto,indexedDB:new IDBFactory(),Blob,DOMException,TextEncoder,TextDecoder,URL,console,atob,btoa,structuredClone,
     setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,document:{getElementById:()=>null} });
-  const source=(await readFile('extension/offscreen.js','utf8')).replace(/^import[^\n]+\n/gm,'');vm.runInContext(source,renderer);
+  const source=(await readFile(runtimePath('offscreen.js'),'utf8')).replace(/^import[^\n]+\n/gm,'');vm.runInContext(source,renderer);
   function fixture(id) {
     const template=structuredClone(renderer.Ew.find(template=>template.id===id));
     return {schemaVersion:2,resumeContractVersion:1,workspaceId:'41',draftId:`layout-${id}`,documentRevision:1,candidateRevision:1,
@@ -30,7 +31,7 @@ export async function resumeRenderer() {
   async function render(snapshot,letter=null) {
     renderer.Mc(snapshot);
     const family=renderer.Rc.find(family=>family.id===snapshot.formattingOverrides.fontFamily);
-    renderer.rawFonts=Object.fromEntries(await Promise.all([family.regular,family.bold].map(async face=>[face.key,await readFile(`extension/fonts/${face.file}`)])));
+    renderer.rawFonts=Object.fromEntries(await Promise.all([family.regular,family.bold].map(async face=>[face.key,await readFile(runtimePath(`fonts/${face.file}`))])));
     renderer.fonts=vm.runInContext('Object.fromEntries(Object.entries(rawFonts).map(([key,value])=>[key,new Uint8Array(value)]))',renderer);
     return renderer.dp(renderer.fonts,snapshot,letter,'2026-11-08T18:00:00.000Z');
   }

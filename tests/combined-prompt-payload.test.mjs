@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generationPrompt,generationInstructions} from '../extension/ai-apply/src/generation-data.mjs';
-import {substitutePromptPlaceholders} from '../extension/studio/prompt-placeholders.js';
+import {generationPrompt,generationInstructions} from '#runtime/ai-apply/src/generation-data.mjs';
+import {substitutePromptPlaceholders} from '#runtime/studio/prompt-placeholders.js';
 
 test('AI prompt matches Copy combined prompt with only the four extracted fields substituted',()=>{
   const job={id:'request',input:{prompt:'My saved resume instructions.',promptValues:{candidate_name:'Configured Name'},profile:{name:'PRIVATE PROFILE NAME',contact:{email:'PRIVATE EMAIL'},skills:['PRIVATE SKILL']},job:{company:'COG Research',role:'Technical Writer',url:'https://job-boards.greenhouse.io/cogresearchfoundation/jobs/4383973009',description:'Full original description.\nSalary $77,625 to $112,620 per year. Literal {{candidate_name}}.',tabId:1147173641,provenance:{company:{kind:'user'}},salary:'PRIVATE INTERNAL SALARY'}}};

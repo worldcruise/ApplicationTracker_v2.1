@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {combinedDocumentObject} from '../extension/ai-apply/src/generation-data.mjs';
-import {validateFinalDocumentShape,DOCUMENT_CONTRACT_VERSION} from '../extension/ai-apply/src/document-contract.mjs';
+import {combinedDocumentObject} from '#runtime/ai-apply/src/generation-data.mjs';
+import {validateFinalDocumentShape,DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
 
 const document={job:{company:'Cotiviti',title:'Technical Writer',applyUrl:'https://careers-cotiviti.icims.com/jobs/23029/technical-writer/job',description:'Technical Writer\n\nBase compensation ranges from $72,000 to $108,000 per year.',salary:{min:72000,max:108000,currency:'USD',period:'year',sourceText:'Base compensation ranges from $72,000 to $108,000 per year.'}},resume:{company:'Cotiviti',title:'Technical Writer',summary:'Technical documentation professional.',skills:[{'Technical Documentation':['Technical Writing','Standard Operating Procedures']}],experience:[{title:'Senior Technical Writer',company:'Example Employer',sentences:['Maintained engineering documentation.']}],education:[{degree:'Bachelor of Science in Electrical Engineering'}]},coverLetter:'I write clear technical documentation.\n\nI work with engineering teams.'};
 

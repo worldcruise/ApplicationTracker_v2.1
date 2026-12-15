@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-import {generationPrompt,generationInstructions,validateGeneration} from '../extension/ai-apply/src/generation-data.mjs';
-import {DEFAULT_WRITING_PROMPTS,normalizeWritingPrompts} from '../extension/ai-apply/src/writing-prompts.mjs';
-import {selectedDocumentSettings} from '../extension/ai-apply/src/generation-selection.mjs';
-import {finalDocumentStructure,DOCUMENT_CONTRACT_VERSION} from '../extension/ai-apply/src/document-contract.mjs';
-import {exportDocuments} from '../extension/ai-apply/src/document-export.mjs';
+import {generationPrompt,generationInstructions,validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
+import {DEFAULT_WRITING_PROMPTS,normalizeWritingPrompts} from '#runtime/ai-apply/src/writing-prompts.mjs';
+import {selectedDocumentSettings} from '#runtime/ai-apply/src/generation-selection.mjs';
+import {finalDocumentStructure,DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
+import {exportDocuments} from '#runtime/ai-apply/src/document-export.mjs';
 
 const job={id:'job',input:{profile:{name:'Candidate',role:'Engineer',summary:'Builds services.',skills:[],experience:[],education:[]},prompt:'RESUME_TEMPLATE',job:{company:'Employer',role:'Engineer',description:'ORIGINAL_JOB_DESCRIPTION',url:'https://example.test/job'}}};
 const sample=finalDocumentStructure();
@@ -21,7 +21,7 @@ for(let mask=1;mask<8;mask++)test(`generation selection ${mask}: exact keys, pro
   const prompt=generationPrompt(job,'run',settings,{jdAnalysis:'JD_TEMPLATE',coverLetter:'LETTER_TEMPLATE'});
   for(const [key,text] of [['job','JD_TEMPLATE'],['resume','RESUME_TEMPLATE'],['coverLetter','LETTER_TEMPLATE']])assert.equal(prompt.includes(text),settings.selectedModules.includes(key));
   assert.match(prompt,/ORIGINAL_JOB_DESCRIPTION/);
-  assert.ok(prompt.includes('final output\nOUTPUT CONTROLLER'));
+  assert.ok(prompt.includes('final output\nFINAL JSON STRUCTURE'));
   assert.ok(prompt.includes(JSON.stringify(expectedStructure(settings.selectedModules),null,2)));
   assert.ok(prompt.endsWith('==========\nCompany: Employer\nTitle: Engineer\nURL: https://example.test/job\nDescription:\n'+job.input.job.description));
   assert.doesNotMatch(prompt,/REQUEST INPUT|candidateProfile/);
@@ -51,11 +51,11 @@ test('instruction defaults migrate without replacing custom instructions; task/o
   const settings={selectedModules:['resume','coverLetter']};
   const composed=generationInstructions(job,settings,{instruction:custom,coverLetter:'MY LETTER'});
   assert.ok(composed.startsWith(custom+'\n\nTask 2 (Resume)'));
-  assert.match(composed,/containing exactly these keys: resume, coverLetter/);
+  assert.match(composed,/with only these selected sections: resume, coverLetter/);
   assert.doesNotMatch(composed,/Task 1 \(JD\)/);
   const placed=generationInstructions(job,settings,{instruction:'Custom wrapper\n{{tasks}}\n{{final_output}}\n{{job_description}}'});
   assert.equal((placed.match(/Task 2 \(Resume\)/g)||[]).length,1);
-  assert.equal((placed.match(/OUTPUT CONTROLLER/g)||[]).length,1);
+  assert.equal((placed.match(/FINAL JSON STRUCTURE/g)||[]).length,1);
 });
 test('empty selections and missing snapshots are rejected; rejection is not partial success',()=>{
   assert.throws(()=>selectedDocumentSettings(null,{selectedModules:[]}),/Select at least one/);
@@ -65,17 +65,19 @@ test('empty selections and missing snapshots are rejected; rejection is not part
   assert.throws(()=>validateGeneration('{"resume":{}}',job,'run','combined-json',settings,{contractVersion:4}),/resume must contain exactly/);
 });
 test('chat capture recognizes JD-only, letter-only and rejection replies without request metadata',async()=>{
-  const context=vm.createContext({});vm.runInContext(await readFile(new URL('../extension/ai-apply/src/generation-dom.js',import.meta.url),'utf8'),context);
+  const context=vm.createContext({});
+  const format = new URL(import.meta.resolve('#runtime/ai-apply/src/generation-reply-format.js'));
+  vm.runInContext(await readFile(format, 'utf8'), context);
   const run={id:'run',jobId:'job',outputFormat:'combined-json',documentContractVersion:DOCUMENT_CONTRACT_VERSION};
-  for(const value of [{job:sample.job},{coverLetter:'Letter'},{rejection:{reason:'Not eligible'}},{resume:{}}])assert.equal(context.AiAgentGenerationDOM.completedJSON(JSON.stringify(value),run),true);
-  assert.equal(context.AiAgentGenerationDOM.completedJSON('{"resume":',run),false);
+  for(const value of [{job:sample.job},{coverLetter:'Letter'},{rejection:{reason:'Not eligible'}},{resume:{}}])assert.equal(context.AiAgentReplyFormat.completedJSON(JSON.stringify(value),run),true);
+  assert.equal(context.AiAgentReplyFormat.completedJSON('{"resume":',run),false);
 });
 
 
 test('independent saves preserve unselected documents in the shared queue',async t=>{
  const {dockFixture}=await import('./helpers/dock-records-fixture.mjs');
- const {setQueueBackend,createQueueStore}=await import('../extension/ai-apply/src/queue-store.mjs');
- const {createJobQueue,applyGeneratedJobMetadata}=await import('../extension/ai-apply/src/job-queue.mjs');
+ const {setQueueBackend,createQueueStore}=await import('#runtime/ai-apply/src/queue-store.mjs');
+ const {createJobQueue,applyGeneratedJobMetadata}=await import('#runtime/ai-apply/src/job-queue.mjs');
  const app=await dockFixture(t);setQueueBackend((action,payload)=>app.request(action==='read'?'AI_APPLY_READ':'AI_APPLY_COMMIT',payload));t.after(()=>setQueueBackend(undefined));
  const queue=createJobQueue({channel:null}),store=createQueueStore();t.after(()=>queue.dispose());await queue.ready;
  const profile=queue.snapshot().profiles[0];const id=await queue.add({candidateId:profile.id,profile:profile.data,tailor:true,job:job.input.job});

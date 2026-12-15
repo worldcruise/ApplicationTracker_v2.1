@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createApplicationFilters } from '../extension/studio/application-filters.js';
-import {applicationDateBounds,matchesApplicationDate} from '../extension/studio/application-filter-model.js';
+import { createApplicationFilters } from '#runtime/studio/application-filters.js';
+import {applicationDateBounds,matchesApplicationDate} from '#runtime/studio/application-filter-model.js';
 function nodes(tree) { return !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(nodes) : [tree, ...nodes(tree.props?.children)]; }
 test('search combines with status/date filters and clear resets the whole filter set', () => {
   let filters = { query: '', view: 'list', status: 'interview', startDate: '2026-11-01', endDate: '2026-11-30', timezone: 'America/New_York' };

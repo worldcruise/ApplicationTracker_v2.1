@@ -1,3 +1,4 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -9,7 +10,7 @@ async function page(browser) {
   const classes = new Set(), values = new Map();
   const root = { dataset: {}, style: {}, classList: { toggle: (value, enabled) => enabled ? classes.add(value) : classes.delete(value) } };
   const context = vm.createContext({ chrome: browser, document: { documentElement: root }, localStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) } });
-  const source = (await readFile('extension/studio/theme.js', 'utf8')).replaceAll('export ', '');
+  const source = (await readFile(runtimePath('studio/theme.js'), 'utf8')).replaceAll('export ', '');
   vm.runInContext(source, context); context.installTheme();
   return { context, root, classes };
 }

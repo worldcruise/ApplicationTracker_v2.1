@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {IDBFactory} from 'fake-indexeddb';
-import {createProfileRepository} from '../extension/studio/profile-repository.js';
-import {createStudioStorage} from '../extension/studio/storage.js';
-import {createSingleProfileService,isProfileSettingsSender} from '../extension/studio/single-profile-service.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
+import {createProfileRepository} from '#runtime/studio/profile-repository.js';
+import {createStudioStorage} from '#runtime/studio/storage.js';
+import {createSingleProfileService,isProfileSettingsSender} from '#runtime/studio/single-profile-service.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 test('resume uploads create then update one canonical profile, preserving identity, preferences and backups',async t=>{

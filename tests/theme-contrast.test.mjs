@@ -1,9 +1,10 @@
+import { runtimePath } from '../scripts/paths.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { Window } from 'happy-dom';
-import { DASHBOARD_MARKUP } from '../extension/studio/reference-dashboard-markup.js';
-import { JOB_RECORDS_MARKUP } from '../extension/studio/job-records-markup.js';
+import { DASHBOARD_MARKUP } from '#runtime/studio/reference-dashboard-markup.js';
+import { JOB_RECORDS_MARKUP } from '#runtime/studio/job-records-markup.js';
 
 function luminance(color) {
   let channels;
@@ -20,8 +21,8 @@ function check(window, textSelector, backgroundSelector, label) {
   assert.ok(ratio >= 4.5, `${label}: ${color} on ${background} is ${ratio.toFixed(2)}:1`);
 }
 test('light and dark inspector text, active choices, inputs, and export controls retain readable contrast', async () => {
-  const files = ['extension/preview.css', 'extension/assets/web-pages.css', 'extension/studio/theme.css', 'extension/studio/resume-customize.css'];
-  const styles = (await Promise.all(files.map(file => readFile(file, 'utf8')))).join('\n');
+  const files = ['preview.css', 'assets/web-pages.css', 'studio/theme.css', 'studio/resume-customize.css'];
+  const styles = (await Promise.all(files.map(file => readFile(runtimePath(file), 'utf8')))).join('\n');
   for (const theme of ['light','dark']) {
     const window = new Window(); window.document.documentElement.dataset.theme = theme;
     window.document.head.innerHTML = `<style>${styles}</style>`;
@@ -42,7 +43,7 @@ test('light and dark inspector text, active choices, inputs, and export controls
 });
 
 test('Resume Studio editor and candidate/prompt dropdowns match the exact shared palettes', async () => {
-  const styles = (await Promise.all(['extension/workspace.css','extension/studio/resume-workspace.css','extension/studio/theme.css'].map(file => readFile(file, 'utf8')))).join('\n');
+  const styles = (await Promise.all(['workspace.css','studio/resume-workspace.css','studio/theme.css'].map(file => readFile(runtimePath(file), 'utf8')))).join('\n');
   for (const theme of ['light','dark']) {
     const window = new Window(); window.document.documentElement.dataset.theme = theme;
     window.document.head.innerHTML = `<style>${styles}</style>`;
@@ -62,8 +63,8 @@ test('Resume Studio editor and candidate/prompt dropdowns match the exact shared
 });
 
 test('web Dashboard and Applications use readable labels, metric values, and table text in both themes', async () => {
-  const files = ['extension/assets/web-pages.css', 'extension/web-dashboard.css', 'extension/studio/theme.css'];
-  const styles = (await Promise.all(files.map(file => readFile(file, 'utf8')))).join('\n');
+  const files = ['assets/web-pages.css', 'web-dashboard.css', 'studio/theme.css'];
+  const styles = (await Promise.all(files.map(file => readFile(runtimePath(file), 'utf8')))).join('\n');
   for (const theme of ['light','dark']) {
     const window = new Window(); window.document.documentElement.dataset.theme = theme;
     window.document.head.innerHTML = `<style>${styles}</style>`;
@@ -77,7 +78,7 @@ test('web Dashboard and Applications use readable labels, metric values, and tab
 });
 
 test('dock job records use readable light and dark cards, form fields and status badges',async()=>{
-  const styles=(await Promise.all(['extension/studio/theme.css','extension/dashboard.css','extension/job-records.css'].map(file=>readFile(file,'utf8')))).join('\n');
+  const styles=(await Promise.all(['studio/theme.css','dashboard.css','job-records.css'].map(file=>readFile(runtimePath(file),'utf8')))).join('\n');
   for(const theme of ['light','dark']){
     const window=new Window();window.document.documentElement.dataset.theme=theme;window.document.head.innerHTML=`<style>${styles}</style>`;window.document.body.innerHTML=DASHBOARD_MARKUP;
     window.document.querySelector('.rd-main').innerHTML=JOB_RECORDS_MARKUP;

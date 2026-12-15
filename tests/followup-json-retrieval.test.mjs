@@ -1,14 +1,13 @@
+import { providerContext } from './helpers/provider-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
-import {generationPrompt,validateGeneration} from '../extension/ai-apply/src/generation-data.mjs';
-import {DOCUMENT_CONTRACT_VERSION} from '../extension/ai-apply/src/document-contract.mjs';
-import {createGenerationService} from '../extension/ai-apply/src/generation-service.mjs';
-import {createDocumentDownloads} from '../extension/ai-apply/src/document-downloads.mjs';
-import {createQueueStore,setQueueBackend} from '../extension/ai-apply/src/queue-store.mjs';
-import {createJobQueue} from '../extension/ai-apply/src/job-queue.mjs';
+import {generationPrompt,validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
+import {DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
+import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
+import {createDocumentDownloads} from '#runtime/ai-apply/src/document-downloads.mjs';
+import {createQueueStore,setQueueBackend} from '#runtime/ai-apply/src/queue-store.mjs';
+import {createJobQueue} from '#runtime/ai-apply/src/job-queue.mjs';
 import {dockFixture,event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 const profile={name:'Candidate',role:'Engineer',summary:'Builds services.',skills:[],experience:[],education:[]};
@@ -21,11 +20,10 @@ async function fixture(t,provider){
   win.HTMLElement.prototype.getClientRects=function(){return [{}];};const doc=win.document;
   doc.body.innerHTML='<main></main><form><textarea id="chat-input"></textarea><button data-testid="send-button" disabled>Send</button></form>';
   const run={id:'run',jobId:'job',prompt:generationPrompt(job,'run',{selectedModules:['resume']}),outputFormat:'combined-json',documentContractVersion:DOCUMENT_CONTRACT_VERSION,baseline:{users:0,answers:0},sendIntentAt:1,submittedAt:2};
-  const context=vm.createContext({document:doc,window:win,location:win.location,Node:win.Node,NodeFilter:win.NodeFilter,getComputedStyle:win.getComputedStyle.bind(win),run,__techIntChatAdapterV2:{ChatGPTAdapter:class{},findEditor:()=>doc.querySelector('textarea'),findSend:()=>doc.querySelector('button'),enabled:node=>!!node&&!node.disabled,isGenerating:()=>false}});
-  for(const file of ['generation-dom.js',`generation-${provider}.js`])vm.runInContext(await readFile('extension/ai-apply/src/'+file,'utf8'),context);
+  const context=await providerContext(win, provider, { run });
   function user(text=run.prompt){const node=doc.createElement('article');node.dataset.messageAuthorRole='user';node.textContent=text;Object.defineProperty(node,'innerText',{get(){return this.textContent;}});doc.querySelector('main').append(node);return node;}
   function reply(value,{plain=false,streaming=false}={}){const node=doc.createElement('article');node.dataset.messageAuthorRole='assistant';const text=typeof value==='string'?value:JSON.stringify(value);if(plain)node.textContent=text;else{node.innerHTML='<pre><code></code></pre>';node.querySelector('code').textContent=text;}if(streaming)node.dataset.isStreaming='true';doc.querySelector('main').append(node);return node;}
-  const capture=()=>vm.runInContext(`AiAgent${provider==='chatgpt'?'ChatGPT':'DeepSeek'}Generation.answer(run)`,context);
+  const capture=()=>(provider==='chatgpt'?context.AiAgentChatGPTReply:context.AiAgentDeepSeekGeneration).answer(run);
   return {doc,run,user,reply,capture};
 }
 

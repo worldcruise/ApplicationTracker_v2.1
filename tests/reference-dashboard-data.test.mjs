@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { referenceDashboardData, safeJobUrl } from '../extension/studio/reference-dashboard-data.js';
+import { referenceDashboardData, safeJobUrl } from '#runtime/studio/reference-dashboard-data.js';
 
 test('reference dashboard counts saved submissions and completed CVs for the local day', () => {
   const now = new Date(2026, 10, 8, 12), today = new Date(2026, 10, 8, 0).getTime();

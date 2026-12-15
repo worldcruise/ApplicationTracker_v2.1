@@ -1,8 +1,8 @@
 import {loadMeetingSamples,MEETING_SAMPLES_KEY} from './meeting-samples.mjs';
 import {loadApplicationSamples,APPLICATION_SAMPLES_KEY} from './application-samples.mjs';
-import {resolveMeetingTimezone,MEETING_TIMEZONE_KEY} from '../../extension/studio/meeting-timezone.js';
-import {applyMeetingWorkflow,workflowVersion} from '../../extension/studio/meeting-workflow-model.js';
-import {withRequestDeadline} from '../../extension/studio/request-deadline.js';
+import {resolveMeetingTimezone,MEETING_TIMEZONE_KEY} from '#runtime/studio/meeting-timezone.js';
+import {applyMeetingWorkflow,workflowVersion} from '#runtime/studio/meeting-workflow-model.js';
+import {withRequestDeadline} from '#runtime/studio/request-deadline.js';
 
 const RECEIPTS='meeting-workflow-receipts:v1';
 export async function readMockWorkflow(browser=globalThis.chrome){

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatCandidateTimeline} from '../extension/studio/candidate-timeline.js';
-import {buildPrompt} from '../extension/studio/resume-prompt-builder.js';
-import {generationPrompt} from '../extension/ai-apply/src/generation-data.mjs';
+import {formatCandidateTimeline} from '#runtime/studio/candidate-timeline.js';
+import {buildPrompt} from '#runtime/studio/resume-prompt-builder.js';
+import {generationPrompt} from '#runtime/ai-apply/src/generation-data.mjs';
 
 
 test('candidate_profile contains only employer, dates, location and education lines',()=>{
@@ -33,7 +33,7 @@ test('document generation keeps saved prompts and appends only extracted job fie
   const job={id:'job',input:{prompt:'My exact resume prompt.',profile:{name:'PRIVATE CANDIDATE'},job:{company:'PRIVATE COMPANY',description:'PRIVATE JD'}}};
   const writing={jdAnalysis:'Analyze the JD.',coverLetter:'My exact letter prompt.'};
   const prompt=generationPrompt(job,'run',{includeCoverLetter:true},writing);
-  assert.match(prompt,/Analyze the JD\.\n\nTask 2 \(Resume\)\nMy exact resume prompt\.\n\nTask 3 \(Cover letter\)\nMy exact letter prompt\.\n\n==========\nfinal output\nOUTPUT CONTROLLER/);
+  assert.match(prompt,/Analyze the JD\.\n\nTask 2 \(Resume\)\nMy exact resume prompt\.\n\nTask 3 \(Cover letter\)\nMy exact letter prompt\.\n\n[\s\S]*?==========\nfinal output\nFINAL JSON STRUCTURE/);
   assert.doesNotMatch(prompt,/REQUEST INPUT|candidateProfile|PRIVATE CANDIDATE/);
   assert.ok(prompt.endsWith('Company: PRIVATE COMPANY\nTitle: \nURL: \nDescription:\nPRIVATE JD'));
   assert.doesNotMatch(generationPrompt(job,'run',{includeCoverLetter:false},writing),/My exact letter prompt/);

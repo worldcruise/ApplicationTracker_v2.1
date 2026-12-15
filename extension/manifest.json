@@ -1,6 +1,6 @@
 {
   "action": {
-    "default_title": "Open Application Tracker 2.1 dock"
+    "default_title": "Open Application Tracker v2.2"
   },
   "background": {
     "service_worker": "service-worker.js",
@@ -37,6 +37,7 @@
         "https://chat.deepseek.com/*"
       ],
       "js": [
+        "ai-apply/src/deepseek-session.js",
         "ai-apply/src/native-chat-search.js",
         "ai-apply/src/sidebar-history.js",
         "ai-apply/src/deepseek-routes.js",
@@ -44,7 +45,7 @@
         "ai-apply/src/deepseek-frame.js"
       ],
       "all_frames": true,
-      "run_at": "document_start"
+      "run_at": "document_end"
     },
     {
       "matches": [
@@ -73,13 +74,14 @@
     "128": "icons/icon-128.png"
   },
   "manifest_version": 3,
-  "name": "Application Tracker 2.1",
+  "name": "Application Tracker v2.2",
   "options_ui": {
     "open_in_tab": true,
     "page": "options.html"
   },
   "permissions": [
     "storage",
+    "alarms",
     "unlimitedStorage",
     "tabs",
     "sidePanel",
@@ -91,11 +93,11 @@
     "declarativeNetRequestWithHostAccess",
     "downloads.open"
   ],
-  "short_name": "Application Tracker 2.1",
+  "short_name": "Tracker v2.2",
   "side_panel": {
     "default_path": "sidepanel.html"
   },
-  "version": "2.1.44",
+  "version": "2.2.0",
   "web_accessible_resources": [
     {
       "resources": [
@@ -144,5 +146,5 @@
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; worker-src 'self'; base-uri 'none'; frame-src 'self' blob: https://chatgpt.com https://chat.deepseek.com;"
   },
-  "version_name": "2.1.44"
+  "version_name": "2.2.0"
 }

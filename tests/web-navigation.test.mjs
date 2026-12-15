@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { openDashboard, openStudioDock, openStudioPreview } from '../extension/studio/dock.js';
-import { createNavigationFlushHook, NAVIGATION_FLUSH } from '../extension/studio/navigation-flush.js';
-import { openWebStudioPreview } from '../extension/studio/web-preview.js';
+import { openDashboard, openStudioDock, openStudioPreview } from '#runtime/studio/dock.js';
+import { createNavigationFlushHook, NAVIGATION_FLUSH } from '#runtime/studio/navigation-flush.js';
+import { openWebStudioPreview } from '#runtime/studio/web-preview.js';
 
 function global(t, name, value) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, name);

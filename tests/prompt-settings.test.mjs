@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { createPromptSettings } from '../extension/studio/prompt-settings.js';
-import { studioStorage } from '../extension/studio/storage.js';
+import { createPromptSettings } from '#runtime/studio/prompt-settings.js';
+import { studioStorage } from '#runtime/studio/storage.js';
 
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return [];

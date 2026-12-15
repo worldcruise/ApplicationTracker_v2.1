@@ -1,0 +1,405 @@
+{
+  "features": {
+    "record-transfer": {
+      "title": "Record import, export and bulk selection",
+      "tests": [
+        "tests/queue-import.test.mjs",
+        "tests/application-transfer.test.mjs",
+        "tests/record-export.test.mjs",
+        "tests/record-delete.test.mjs",
+        "tests/ai-apply-integration.test.mjs"
+      ]
+    },
+    "workspace-reporting": {
+      "title": "Dashboard and workspace reporting",
+      "tests": [
+        "tests/dashboard.test.mjs",
+        "tests/reference-dashboard-data.test.mjs",
+        "tests/workspace-summary.test.mjs"
+      ]
+    },
+    "interviews": {
+      "title": "Interview pipeline, scheduling and follow-up",
+      "tests": [
+        "tests/meeting-workflow.test.mjs",
+        "tests/meeting-views.test.mjs",
+        "tests/dock-meetings.test.mjs",
+        "tests/meetings.test.mjs"
+      ]
+    },
+    "candidate-profile": {
+      "title": "Candidate profile and resume intake",
+      "tests": [
+        "tests/single-profile.test.mjs",
+        "tests/profile-alignment.test.mjs",
+        "tests/resume-import-profile.test.mjs",
+        "tests/profile-address.test.mjs"
+      ]
+    },
+    "prompt-library": {
+      "title": "Prompt library and candidate instructions",
+      "tests": [
+        "tests/prompt-settings.test.mjs",
+        "tests/candidate-facts.test.mjs",
+        "tests/combined-prompt-payload.test.mjs"
+      ]
+    },
+    "job-capture": {
+      "title": "Job capture, evidence and analysis",
+      "tests": [
+        "tests/job-capture-deferred-analysis.test.mjs",
+        "tests/capture-hotkey.test.mjs",
+        "tests/job-readiness.test.mjs"
+      ]
+    },
+    "job-queue": {
+      "title": "Job queue and preparation",
+      "tests": [
+        "tests/job-readiness.test.mjs",
+        "tests/queue-resume-input.test.mjs",
+        "tests/ai-apply-integration.test.mjs"
+      ]
+    },
+    "applications": {
+      "title": "Submitted applications and lifecycle",
+      "tests": [
+        "tests/dock-records-service.test.mjs",
+        "tests/application-filters.test.mjs",
+        "tests/submitted-documents.test.mjs",
+        "tests/manual-queue-application.test.mjs"
+      ]
+    },
+    "resume-studio": {
+      "title": "Resume Studio, drafts and snapshots",
+      "tests": [
+        "tests/studio-integration.test.mjs",
+        "tests/resume-layout.test.mjs",
+        "tests/studio-header-controls.test.mjs"
+      ]
+    },
+    "document-delivery": {
+      "title": "Document rendering, export and file retrieval",
+      "tests": [
+        "tests/document-export-directory.test.mjs",
+        "tests/saved-queue-file.test.mjs",
+        "tests/ai-studio-pdf.test.mjs",
+        "tests/document-delivery-settings.test.mjs"
+      ]
+    },
+    "document-generation": {
+      "title": "AI document generation and batch processing",
+      "tests": [
+        "tests/generation-modules.test.mjs",
+        "tests/resume-batch.test.mjs",
+        "tests/manual-retrieval.test.mjs",
+        "tests/final-document-json-errors.test.mjs",
+        "tests/combined-documents.test.mjs",
+        "tests/followup-json-retrieval.test.mjs"
+      ]
+    },
+    "autofill": {
+      "title": "Employer form autofill and review",
+      "tests": [
+        "tests/apply-form.test.mjs",
+        "tests/apply-dock.test.mjs",
+        "tests/registration-autofill.test.mjs",
+        "tests/greenhouse-autofill.test.mjs",
+        "tests/autofill-button-ui.test.mjs",
+        "tests/apply-workspace-ui.test.mjs"
+      ]
+    },
+    "answer-drafting": {
+      "title": "AI drafting for employer questions",
+      "tests": [
+        "tests/question-answer-chat.test.mjs",
+        "tests/question-answer-dom.test.mjs",
+        "tests/autofill-form-review.test.mjs"
+      ]
+    },
+    "submission-tracking": {
+      "title": "Submission evidence and recording",
+      "tests": [
+        "tests/speedy-submission.test.mjs",
+        "tests/workday-submission.test.mjs",
+        "tests/application-lifecycle.test.mjs"
+      ]
+    }
+  },
+  "modules": {
+    "modules/record-transfer": [
+      "studio/application-transfer.js",
+      "studio/applications-manage.js",
+      "studio/queue-import.js",
+      "studio/queue-import-dialog.js",
+      "studio/record-delete-dialog.js",
+      "studio/record-export.js",
+      "ai-apply/src/job-csv.mjs"
+    ],
+    "modules/workspace-reporting": [
+      "studio/reference-dashboard.js",
+      "studio/reference-dashboard-data.js",
+      "studio/web-dashboard.js",
+      "studio/web-dashboard-data.js",
+      "studio/workspace-dashboard.js",
+      "studio/workspace-summary.js"
+    ],
+    "modules/interviews": [
+      "studio/dock-meetings-data.js",
+      "studio/dock-meetings-view.js",
+      "studio/meeting-alerts.js",
+      "studio/meeting-attention.js",
+      "studio/meeting-calendar.js",
+      "studio/meeting-calendar-model.js",
+      "studio/meeting-card.js",
+      "studio/meeting-model.js",
+      "studio/meetings-board-page.js",
+      "studio/meeting-scroll.js",
+      "studio/meeting-timezone.js",
+      "studio/meeting-timezone-control.js",
+      "studio/meeting-views.js",
+      "studio/meeting-views-model.js",
+      "studio/meeting-workflow-model.js",
+      "studio/meeting-workflow-view.js",
+      "studio/workflow-actions.js"
+    ],
+    "services/records": [
+      "studio/meeting-workflow-service.js",
+      "studio/dock-records-service.js",
+      "studio/application-repository.js"
+    ],
+    "modules/candidate-profile": [
+      "studio/candidate-timeline.js",
+      "studio/education-fields.js",
+      "studio/month-input.js",
+      "studio/phone-country-codes.js",
+      "studio/profile-display.js",
+      "studio/profile-model.js",
+      "studio/profile-resume-json.js",
+      "studio/profile-resume-page.js",
+      "studio/profile-resume-renderer.js",
+      "studio/profile-values.js",
+      "studio/resume-import-client.js",
+      "studio/resume-import-profile.js",
+      "studio/resume-parser-service.js",
+      "ai-apply/src/profile-address.mjs",
+      "ai-apply/src/profile-editor.mjs",
+      "ai-apply/src/profile-popup.mjs",
+      "ai-apply/src/resume-profile-upload.mjs"
+    ],
+    "services/profile": [
+      "studio/profile-repository.js",
+      "studio/single-profile-service.js"
+    ],
+    "modules/prompt-library": [
+      "studio/prompt-placeholders.js",
+      "studio/resume-json-prompt.js",
+      "ai-apply/src/studio-prompts.mjs",
+      "ai-apply/src/writing-prompts.mjs"
+    ],
+    "modules/job-capture": [
+      "studio/capture-hotkey.js",
+      "studio/job-url.js",
+      "ai-apply/src/job-analysis-settings.mjs",
+      "ai-apply/src/job-apply-url.mjs",
+      "ai-apply/src/job-capture-url.mjs",
+      "ai-apply/src/job-cleanup.mjs",
+      "ai-apply/src/job-extraction-core.mjs",
+      "ai-apply/src/job-extraction-service.mjs",
+      "ai-apply/src/job-metadata.mjs",
+      "ai-apply/src/job-page-access.mjs",
+      "ai-apply/src/job-page-evidence.mjs",
+      "ai-apply/src/job-page-highlighter.js",
+      "ai-apply/src/job-site-adapters.mjs",
+      "ai-apply/src/keyword-matcher.js",
+      "ai-apply/src/keyword-preferences.mjs",
+      "ai-apply/src/page-highlights.mjs",
+      "ai-apply/src/salary-data.mjs"
+    ],
+    "modules/job-queue": [
+      "studio/ai-apply-model.js",
+      "studio/job-records-view.js",
+      "studio/queue-resume-editor.js",
+      "studio/queue-resume-input.js",
+      "ai-apply/src/job-duplicates.mjs",
+      "ai-apply/src/job-queue.mjs",
+      "ai-apply/src/job-readiness.mjs",
+      "ai-apply/src/manual-job-form.mjs",
+      "ai-apply/src/queue-documents.mjs",
+      "ai-apply/src/queue-store.mjs"
+    ],
+    "modules/applications": [
+      "studio/application-documents.js",
+      "studio/application-filter-model.js",
+      "studio/application-source-rows.js",
+      "studio/application-filters.js",
+      "studio/application-record-ui.js",
+      "studio/applications-page.js",
+      "studio/record-dates.js",
+      "studio/record-presentation.js",
+      "studio/status-tag.js",
+      "studio/submitted-document-view.js",
+      "studio/submitted-studio.js",
+      "studio/web-applications.js",
+      "ai-apply/src/application-identity.mjs"
+    ],
+    "modules/resume-studio": [
+      "studio/cover-letter-import.js",
+      "studio/current-resume-preview.js",
+      "studio/preview-components.js",
+      "studio/resume-cv-json.js",
+      "studio/resume-layout.js",
+      "studio/studio-header-controls.js",
+      "studio/studio-header-preferences.js",
+      "studio/web-preview.js",
+      "ai-apply/src/experience-text.mjs",
+      "ai-apply/src/resume-data.mjs",
+      "ai-apply/src/resume-templates.mjs"
+    ],
+    "modules/document-delivery": [
+      "studio/ai-apply-pdf-preview.js",
+      "studio/default-export-root.js",
+      "studio/document-export-directory.js",
+      "studio/document-paths.js",
+      "studio/document-preview-renderer.js",
+      "studio/native-pdf-view.js",
+      "studio/page-document-preview.js",
+      "studio/pdf-options.js",
+      "studio/queue-export-folder.js",
+      "studio/queue-resume-export.js",
+      "studio/record-pdf-preview.js",
+      "studio/saved-queue-file.js",
+      "ai-apply/src/document-downloads.mjs",
+      "ai-apply/src/document-export.mjs",
+      "ai-apply/src/document-file-store.mjs",
+      "ai-apply/src/document-preview.mjs",
+      "ai-apply/src/document-preview-tabs.mjs",
+      "ai-apply/src/saved-pdf-preview.mjs",
+      "ai-apply/src/studio-pdf.mjs"
+    ],
+    "modules/document-generation": [
+      "ai-apply/src/document-contract.mjs",
+      "ai-apply/src/document-settings.mjs",
+      "ai-apply/src/generation-client.mjs",
+      "ai-apply/src/generation-data.mjs",
+      "ai-apply/src/generation-diagnostics.mjs",
+      "ai-apply/src/generation-selection.mjs",
+      "ai-apply/src/manual-documents.mjs",
+      "ai-apply/src/manual-retrieval.mjs",
+      "ai-apply/src/studio.mjs"
+    ],
+    "services/documents": [
+      "ai-apply/src/generation-service.mjs",
+      "ai-apply/src/generation-store.mjs",
+      "ai-apply/src/resume-batch.mjs"
+    ],
+    "modules/autofill": [
+      "studio/apply-choice-fields.js",
+      "studio/apply-form-dom.js",
+      "studio/apply-form-widgets.js",
+      "studio/apply-registration.js",
+      "studio/autofill-profile.js",
+      "studio/autofill-settings.js",
+      "studio/dock-apply-form.js",
+      "studio/registration-account.js",
+      "studio/resume-drop.js",
+      "studio/saved-cover-letter.js",
+      "ai-apply/src/apply-jobs.mjs",
+      "ai-apply/src/apply-resume-drag.mjs",
+      "ai-apply/src/apply-tabs.mjs",
+      "ai-apply/src/autofill-form-review.mjs",
+      "ai-apply/src/autofill-workspace.mjs",
+      "ai-apply/src/tracker-workspace.mjs"
+    ],
+    "services/apply": [
+      "studio/dock-apply-service.js",
+      "studio/speedy-submission-service.js",
+      "studio/ai-apply-service.js",
+      "studio/apply-tools-service.js"
+    ],
+    "modules/answer-drafting": [
+      "studio/question-answer-chat.js"
+    ],
+    "modules/submission-tracking": [
+      "studio/apply-lifecycle.js",
+      "studio/apply-navigation.js",
+      "studio/speedy-submission-adapters.js",
+      "studio/speedy-submission-rules.js",
+      "studio/speedy-submission-tracker.js",
+      "studio/workday-submission.js"
+    ],
+    "platform/provider-chat": [
+      "ai-apply/src/ai-tabs.mjs",
+      "ai-apply/src/chatgpt-frame.js",
+      "ai-apply/src/chatgpt-page-dom.js",
+      "ai-apply/src/chatgpt-reply.js",
+      "ai-apply/src/chatgpt-runner.js",
+      "ai-apply/src/chatgpt-submit.js",
+      "ai-apply/src/chat-history.js",
+      "ai-apply/src/chat-providers.mjs",
+      "ai-apply/src/chat-toolbar.mjs",
+      "ai-apply/src/deepseek-consent.js",
+      "ai-apply/src/deepseek-frame.js",
+      "ai-apply/src/deepseek-protocol.mjs",
+      "ai-apply/src/deepseek-recovery.mjs",
+      "ai-apply/src/deepseek-routes.js",
+      "ai-apply/src/deepseek-session.js",
+      "ai-apply/src/deepseek-toolbar.mjs",
+      "ai-apply/src/generation-deepseek.js",
+      "ai-apply/src/generation-deepseek-tab.js",
+      "ai-apply/src/generation-dom.js",
+      "ai-apply/src/generation-reply-format.js",
+      "ai-apply/src/native-chat-search.js",
+      "ai-apply/src/saved-chat.mjs",
+      "ai-apply/src/sidebar.mjs",
+      "ai-apply/src/sidebar-history.js",
+      "ai-apply/src/sidebar-protocol.mjs"
+    ],
+    "platform/chrome": [
+      "studio/ai-clipboard.js",
+      "studio/ai-clipboard-offscreen.js",
+      "studio/dock-state.js",
+      "studio/editor-access.js",
+      "studio/initialize-local-app.js",
+      "studio/native-panel-client.js",
+      "studio/native-panel-service.js",
+      "studio/native-panel-visibility.js",
+      "studio/navigation-flush.js",
+      "studio/prompt-settings-bridge.js",
+      "studio/reference-dashboard-access.js",
+      "studio/request-deadline.js",
+      "studio/settings-access.js",
+      "studio/storage.js",
+      "studio/theme.js",
+      "studio/theme-bootstrap.js",
+      "ai-apply/src/browser-tabs.mjs",
+      [
+        "ai-apply/src/theme.js",
+        "apply-theme.js"
+      ]
+    ],
+    "apps/navigation": [
+      "studio/ai-apply-view.js",
+      "studio/branding.js",
+      "studio/dock.js",
+      "studio/dock-dashboard-view.js",
+      "studio/native-panel-header.js",
+      "studio/web-header.js",
+      "studio/web-sidebar.js"
+    ],
+    "apps/apply-workspace": [
+      "ai-apply/src/icons.mjs",
+      "ai-apply/src/service-worker.mjs",
+      "ai-apply/src/workspace.mjs",
+      "ai-apply/src/workspace-dock.mjs",
+      "ai-apply/src/workspace-shortcuts.mjs",
+      "ai-apply/src/shortcut-settings.mjs",
+      "ai-apply/src/workspace-shortcut-keys.js"
+    ],
+    "apps/sidepanel": [
+      "sidepanel.js"
+    ],
+    "apps/background": [
+      "studio/workspace-services.js"
+    ]
+  }
+}

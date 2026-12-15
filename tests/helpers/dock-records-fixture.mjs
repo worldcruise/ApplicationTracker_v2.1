@@ -1,5 +1,5 @@
-import { createDockRecordsService } from '../../extension/studio/dock-records-service.js';
-import { createStudioStorage } from '../../extension/studio/storage.js';
+import { createDockRecordsService } from '#runtime/studio/dock-records-service.js';
+import { createStudioStorage } from '#runtime/studio/storage.js';
 import { IDBFactory } from 'fake-indexeddb';
 export function event() { const listeners = new Set(); return { addListener:fn => listeners.add(fn),removeListener:fn => listeners.delete(fn),emit:(...args) => listeners.forEach(fn => fn(...args)) }; }
 export function memoryStorage(initial = {}, changed, area) {

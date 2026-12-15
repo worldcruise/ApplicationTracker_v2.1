@@ -1,5 +1,5 @@
 import {loadMeetingSamples,MEETING_SAMPLES_KEY} from './meeting-samples.mjs';
-import {isApplicationRecord,projectMeetingRecords} from '../../extension/studio/meeting-model.js';
+import {isApplicationRecord,projectMeetingRecords} from '#runtime/studio/meeting-model.js';
 import {sampleSalary,sampleApplicationDocuments,sampleJobDescription} from './sample-documents.mjs';
 
 export const APPLICATION_SAMPLES_KEY='meeting-application-overrides:v1';

@@ -35,16 +35,16 @@ metadata and a `studio` object for features absent from that schema: summaries,
 certifications, projects, prompt instructions, document preferences and row
 annotations. These are metadata, not another persisted candidate document.
 
-Candidate selectors, headers, profile summaries and application cards display the
+Headers, profile summaries and application cards display the
 complete name derived from `nameData`, including middle names. Display labels do
 not rename profile aliases, change profile IDs or rewrite historical applications.
-`studio/profile-display.js` resolves legacy aliases to saved candidates only when
+`extension/src/modules/candidate-profile/profile-display.js` resolves legacy aliases to saved candidates only when
 the match is unambiguous and refreshes visible labels when profile data changes.
 
 The active catalog entry mirrors the existing local profile. Edits from
 SpeedyApply refresh the catalog and Studio, advancing the revision so stale edits
-cannot overwrite newer data. Choosing a saved profile activates its canonical
-object for SpeedyApply as well. Existing remote services and premium profile
+cannot overwrite newer data. Apply to Job takes the saved profile directly from
+the queue response. Existing remote services and premium profile
 limits retain their original implementation; the adapter does not provision or
 replace those services.
 
@@ -60,7 +60,8 @@ content requires its current revision. Save JSON exports the canonical SpeedyApp
 profile, while Studio-only metadata and migration backups stay in private storage.
 No data is read from another installed extension.
 
-`scripts/sync-profile-values.mjs` extracts the country, degree, language and
-employment choice values from the unchanged SpeedyApply baseline. The tests cover
+`extension/src/modules/candidate-profile/profile-values.js` contains the profile
+choice values. The upstream reference for the profile parser and its tests lives at
+`tests/fixtures/reference/speedy-apply/profile-fields.js`. The tests cover
 profile round-trips, preservation of resume and employment data, migration,
 replacement conflicts, live web-page edits, and an actual PDF from SpeedyApply data.

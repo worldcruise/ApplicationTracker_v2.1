@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
 import {IDBFactory} from 'fake-indexeddb';
-import {mountAutofillProfile} from '../extension/ai-apply/src/profile-editor.mjs';
-import {resumeUploadPayload,profileResumePreview,changedProfileSections} from '../extension/ai-apply/src/resume-profile-upload.mjs';
-import {createSingleProfileService} from '../extension/studio/single-profile-service.js';
-import {emptyProfile} from '../extension/studio/profile-model.js';
-import {createDocumentFileStore} from '../extension/ai-apply/src/document-file-store.mjs';
+import {mountAutofillProfile} from '#runtime/ai-apply/src/profile-editor.mjs';
+import {resumeUploadPayload,profileResumePreview,changedProfileSections} from '#runtime/ai-apply/src/resume-profile-upload.mjs';
+import {createSingleProfileService} from '#runtime/studio/single-profile-service.js';
+import {emptyProfile} from '#runtime/studio/profile-model.js';
+import {createDocumentFileStore} from '#runtime/ai-apply/src/document-file-store.mjs';
 
 const flush=()=>new Promise(resolve=>setTimeout(resolve,0));
 function serviceFixture(initial=null){

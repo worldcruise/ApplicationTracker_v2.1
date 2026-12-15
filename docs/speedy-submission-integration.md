@@ -6,7 +6,7 @@ The current failure had two causes: most original platform-specific success obse
 
 ## Restored source rules
 
-All entries below are sourced from Baseline/SpeedyApply/content-scripts/content.js. Original function names are retained as source identifiers in speedy-submission-rules.js.
+The original SpeedyApply observations are preserved in `tests/fixtures/reference/speedy-apply/submission-content.js`. `extension/src/modules/submission-tracking/speedy-submission-rules.js` uses the original function names as source identifiers.
 
 | Platform | Original functions | Submission signal |
 | --- | --- | --- |

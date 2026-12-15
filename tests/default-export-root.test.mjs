@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {IDBFactory} from 'fake-indexeddb';
-import {createQueueDirectoryStore} from '../extension/studio/queue-export-folder.js';
-import {defaultExportRoot,saveDefaultExportRoot,saveDefaultExportRootPath} from '../extension/studio/default-export-root.js';
+import {createQueueDirectoryStore} from '#runtime/studio/queue-export-folder.js';
+import {defaultExportRoot,saveDefaultExportRoot,saveDefaultExportRootPath} from '#runtime/studio/default-export-root.js';
 
 test('default root creates reusable candidate-owned folder bindings for Studio and queue exports',async()=>{
   const values={},storage={get:async key=>({[key]:values[key]}),set:async next=>Object.assign(values,next)},store=createQueueDirectoryStore(new IDBFactory());

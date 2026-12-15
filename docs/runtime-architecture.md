@@ -1,32 +1,33 @@
-# Current extension runtime
+# Application Tracker v2.2 runtime architecture
 
-Settings consumers and dock restoration are documented in [Settings and dock restoration](settings-action-audit.md).
+Application Tracker ships as one Manifest V3 Chrome extension. Its background service worker hosts the records, profile, apply, and document services. The web app, native side panel, injected employer scripts, and offscreen document renderer run in their own Chrome contexts and communicate through Chrome messaging.
 
-Original SpeedyApply submission observers, source references, and duplicate-recording conflict handling are documented in [Submission integration](speedy-submission-integration.md).
+## Service boundaries and data ownership
 
-The extension uses one service worker, one web application, and Chrome's native side panel. Existing profile, application, queue, and document storage identities are preserved.
+| Capability | Interface and responsibility | Owned state |
+| --- | --- | --- |
+| Records and interviews | `services/records/dock-records-service.js` handles queue edits, application imports and status changes, and recording submissions. `meeting-workflow-service.js` handles scheduling, stage advancement, and meeting follow-up through the same application repository. | Chrome local `appliedList`, meeting events and mutation receipts, and the `dock-job-records:v1` queue and record metadata in the extension's IndexedDB store |
+| Candidate profile | `services/profile/profile-repository.js` manages the active candidate and saved snapshots. `single-profile-service.js` handles the `PROFILE_*` operations, using injected parsing and rendering functions. | Chrome local `profile` and the versioned candidate records and active-candidate key in the extension's IndexedDB store |
+| Employer application | `services/apply/dock-apply-service.js` manages employer-tab bindings, user-initiated form fill, review, and run recovery. `speedy-submission-service.js` sends confirmed submissions to Records through its operations interface. | Per-window `dock-apply-*` and `speedy-submission-state:v1:*` state |
+| Document generation | `services/documents/generation-service.mjs` owns run coordination and result validation. `resume-batch.mjs` schedules generation work through the same service. Resume Studio and offscreen rendering provide the PDF and download adapters. | `ai-agent-document-runs` IndexedDB, provider tab ownership in Chrome session storage, and batch state |
 
-| Entry | Responsibility |
-| --- | --- |
-| `extension/service-worker.js` | Authorized requests, profile and document services, local application records, application tracking, and AI generation |
-| `src/web-app.jsx` → `extension/web-app.js` | Dashboard, Applications, Meetings, and Settings |
-| `extension/sidepanel.js` | Native dock and its current Apply to Job workspace |
-| `src/dock-apply-content.js` | Manual form filling and passive Apply/Next/Submit observation |
-| `src/apply-network-content.js` | Workday submission receipt observation |
-| `extension/preview.js`, `workspace.js`, and `offscreen.js` | Resume Studio editing, PDF rendering, preview, and export |
-| `extension/ai-apply/src/generation-service.mjs` | ChatGPT/DeepSeek conversation ownership, prompt submission, and result retrieval |
-| `extension/studio/meeting-workflow-service.js` | Real application progression, scheduling, transcripts, and manually recorded follow-up emails |
+Source paths in the table are relative to `extension/src/`. Feature views and models live under `modules/`. Chrome storage, tabs, runtime messaging, and provider integrations live under `platform/`. The application wires each capability to its dependencies in `apps/background/workspace-services.js` and the worker entry in `compat/service-worker.js`.
 
-Applications save locally through `dock-records-service.js`. Submission observation records confirmed applications once. Autofill requires a user action. Employer Apply, Next, and Submit controls are observed rather than clicked by the extension.
+## Requests and consistency
 
-Applications and Job Queue expose Import and Export through Manage in the web app and native dock. Basic exports contain only company, role, application link, salary, and JD as CSV. Applications additionally offer **Export the application data**, unchecked by default: this writes versioned JSON with saved resume CV/snapshot, cover letter, status, `created_at`, update date, notes, conversation link, and record history. Application import accepts both formats; CSV creates Applied records using the current creation time, while full JSON preserves the saved dates, documents, and status. Existing application/queue URLs and repeated rows are skipped. Imports report imported, skipped, and failed counts without overwriting existing records; full imports do not replace the single profile. Full JSON supports up to 1,000 records and 50 MB per import.
+- Extension pages and the native side panel send request envelopes with a version, request ID, operation and payload. The worker checks the sender and the operation before invoking a service. The web application can edit records. Employer-form actions require the native dock or its authorized content-script bridge. Submitted-document previews have read-only record access.
+- The meeting workflow uses the `meeting-workflow:request` message from the extension web app and side panel. Application writes and meeting mutations run through one `application-repository.js` instance. That repository serializes writes to the shared application ledger. A meeting mutation saves application status, meeting events, and its idempotency receipt in one Chrome storage call.
+- The apply and generation services hand record changes to Records through its operations interface. The apply service reads candidate data through the profile repository. The records coordinator passes document requests to injected Studio adapters. Reporting views derive their data from the saved records.
+- Existing browser storage keys, database names, packaged routes, and the `dist/autofill_test` installation path carry forward into v2.2. Record export/import still supports CSV and the versioned application JSON, including the saved documents and record history. Queue metadata and the application list retain their existing persistence stores.
 
-Resume imports and address lookup use their existing endpoints through small, dedicated clients. They do not initialize an account SDK, remote application sync, subscriptions, referral tracking, or background authentication refresh.
+## Deployment boundary
 
-The original SpeedyApply background application, generic injected application, popup, obsolete web bundles, in-page dock, local resume extraction rules, and unused profile/queue controls have been removed. Mock generators live in `tests/fixtures` and are excluded from the extension package.
+The four services are internal capabilities of the extension. Their inputs and storage adapters can be tested separately. Chrome tabs, employer page access, signed-in AI sessions, local files, and the offscreen renderer require the installed extension. Resume parsing and address lookup use external services through dedicated clients. There is a single deployment artifact for the extension and its worker.
 
-The retired manual-copy preferences no longer change Autofill buttons or poll the clipboard. Explicit Copy and Manual retrieval remain available. Unfinished runs using those old modes retain their saved conversation and pause for Resume.
+## Build and verification
 
-React is built from declared package dependencies into `extension/vendor/react.js`. The current web app has no dependency on the removed vendor application chunks. `scripts/check.mjs` rejects retired runtime files if they are reintroduced into the package.
+Build scripts copy the static pages and assets from `extension/public/`, vendor libraries from `extension/vendor/`, and inherited Studio entries from `extension/src/compat/` into an isolated runtime directory. The build rewrites source-module imports to the stable package paths in `extension/config/modules.json` and compiles the settings, web UI, and content scripts. The dashboard and queue templates live in `extension/src/templates/`. Build output is assembled under `.tmp/`, validated and tested there, then copied to `dist/` for installation. The test suite reads the same packaged layout that Chrome loads.
 
-Reference designs in `Baseline` remain outside the shipped extension. The build uses the current dashboard and queue design sources; it no longer enforces parity with the original extension.
+The inherited editor, preview, worker, and renderer contain compiled code from the previous Studio source. Their local integration points are editable in `compat/`. Provider adapters, form controls, and PDF dependencies retain their existing browser entry paths.
+
+For flow details, see [settings and dock restoration](settings-action-audit.md), [autofill](autofill-baseline.md), [submission tracking](speedy-submission-integration.md), and [Resume Studio](resume-studio-integration.md).
