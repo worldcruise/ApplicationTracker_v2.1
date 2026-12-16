@@ -16,26 +16,25 @@ import { webcrypto } from 'node:crypto';
 import test from 'node:test';
 import { IDBFactory } from 'fake-indexeddb';
 import { createStudioStorage } from '#runtime/studio/storage.js';
-import { openStudioDock, openDashboard } from '#runtime/studio/dock.js';
+import { openStudioDock } from '#runtime/studio/dock.js';
 import { createProfileRepository } from '#runtime/studio/profile-repository.js';
 import { emptyProfile } from '#runtime/studio/profile-model.js';
-import { openWebStudioPreview } from '#runtime/studio/web-preview.js';
-import { isPromptSettingsSender, PROMPT_SETTINGS_OPERATIONS } from '#runtime/studio/settings-access.js';
-import {configurePromptSettingsBridge} from '#runtime/studio/prompt-settings-bridge.js';
+import { openDockStudioPreview } from '#runtime/studio/dock-preview.js';
+import { PROMPT_SETTINGS_OPERATIONS } from '#runtime/studio/settings-access.js';
 import { buildPrompt } from '#runtime/studio/prompt-settings.js';
 import { requireEmbeddedEditor } from '#runtime/studio/editor-access.js';
-import { DASHBOARD_OPERATIONS, isNativeDockSender, WEB_RECORD_OPERATIONS, isWorkspaceRecordsSender, isSubmittedPreviewSender } from '#runtime/studio/reference-dashboard-access.js';
+import { DASHBOARD_OPERATIONS, isNativeDockSender, isSubmittedPreviewSender } from '#runtime/studio/reference-dashboard-access.js';
 import { handleCaptureHotkey } from '#runtime/studio/capture-hotkey.js';
 import { createDockRecordsService, DOCK_RECORD_OPERATIONS } from '#runtime/studio/dock-records-service.js';
 import {createQueueResumeExports} from '#runtime/studio/queue-resume-export.js';
 import { createDockApplyService, DOCK_APPLY_OPERATIONS } from '#runtime/studio/dock-apply-service.js';
 import { resumeSectionOrder, skillsFirstTemplate, layoutResumeParagraph } from '#runtime/studio/resume-layout.js';
 import {resumeRenderer} from './helpers/resume-renderer.mjs';
-import {createSingleProfileService,isProfileSettingsSender,PROFILE_OPERATIONS} from '#runtime/studio/single-profile-service.js';
+import {createSingleProfileService,PROFILE_OPERATIONS} from '#runtime/studio/single-profile-service.js';
 
 test('the actual worker accepts native panel requests and retires the website message bridge',async t=>{
   const app=await coordinator(t),sender={id:app.chrome.runtime.id,url:app.chrome.runtime.getURL('sidepanel.html'),frameId:0,documentId:'native-document'};
-  const previous=app.chrome.runtime.getContexts;app.chrome.runtime.getContexts=async filter=>filter.contextTypes?.includes('SIDE_PANEL')?[{documentId:'native-document',contextType:'SIDE_PANEL',windowId:-1}]:previous(filter);
+  const previous=app.chrome.runtime.getContexts;app.chrome.runtime.getContexts=async filter=>filter.contextTypes?.includes('SIDE_PANEL')?[{documentId:'native-document',documentUrl:sender.url,contextType:'SIDE_PANEL',windowId:-1}]:previous(filter);
   async function panel(operation,override={}){
     const message={type:'native-panel:request',windowId:41,action:'request',envelope:{version:1,requestId:'native-request',operation,payload:{}}};let accepted=false;
     const response=new Promise(resolve=>{for(const listener of app.chrome.runtime.onMessage.listeners)accepted=listener(message,{...sender,...override},resolve)||accepted;});return accepted?response:null;
@@ -75,7 +74,7 @@ async function coordinator(t, {withProfile=true}={}) {
   const chrome = {
     sampleData:{enabled:true},
     runtime: {
-      id: 'autofill-test', getURL: path => `chrome-extension://autofill-test/${path}`,
+      id: 'autofill-test', sendMessage: async () => {}, getURL: path => `chrome-extension://autofill-test/${path}`,
       getContexts: async filter => filter?.documentIds?.includes('editor-document') ? [{ documentId: 'editor-document', documentUrl: 'chrome-extension://autofill-test/workspace.html', frameId: 1, tabId: 100, windowId: 41 }] : [{ documentId: 'preview-document', documentUrl: 'chrome-extension://autofill-test/preview.html', frameId: 0, tabId: 100, windowId: 41 }], onMessage: event(), onConnect: event(), onInstalled: event(), onStartup: event(),
     },
     storage: { local: memoryStorage(withProfile?{ profile: { ...emptyProfile(), profileName: 'Existing Autofill profile' } }:{}), session: memoryStorage(), onChanged: event() },
@@ -93,13 +92,13 @@ async function coordinator(t, {withProfile=true}={}) {
     alarms: { onAlarm: event(), clear: async () => true },
   };
   await chrome.storage.local.set({'meeting-mock-cards:v1':[],'meeting-mock-cards:version':6});
-  const sandbox = vm.createContext({ resumeSectionOrder, skillsFirstTemplate, chrome, studioStorage, createProfileRepository, createDockRecordsService, saveDockApplication:async input=>{const raw=chrome.storage.local.values.appliedList||[];await chrome.storage.local.set({appliedList:[{jobTitle:input.jobTitle,jobLink:input.jobLink,companyName:input.companyName,companyLink:input.companyLink,profileName:input.profileDetails.profileName,status:'applied',date:input.appliedDate.toString()},...raw]});},syncDockApplication:async()=>{},deleteDockApplication:async()=>{},openWebStudioPreview, requireEmbeddedEditor, handleCaptureHotkey, DASHBOARD_OPERATIONS, WEB_RECORD_OPERATIONS,isSubmittedPreviewSender:sender=>isSubmittedPreviewSender(sender,chrome),isWorkspaceRecordsSender:sender=>isWorkspaceRecordsSender(sender,chrome),isNativeDockSender: sender => isNativeDockSender(sender, chrome), isPromptSettingsSender: sender => isPromptSettingsSender(sender, chrome), PROMPT_SETTINGS_OPERATIONS, crypto: webcrypto, TextEncoder, TextDecoder, URL, console, structuredClone, setTimeout, clearTimeout });
-  Object.assign(sandbox,{createStudioHeaderPreferences,createProfileResumeRenderer,buildStudioPrompt:buildPrompt,createRecordPDFRenderer,configureNativePanel,configurePromptSettingsBridge,configureAIApply:()=>({}),configureMeetingWorkflow,initializeLocalApp,parseResumeUpload:(input,{parse,fallback})=>(parse||fallback)(input),createSingleProfileService,isProfileSettingsSender:sender=>isProfileSettingsSender(sender,chrome),PROFILE_OPERATIONS,createApplicationPromptRepository,createQueueResumeExports,createDockApplyService,parseResumeFile:async()=>({}),generateDockAnswer:async()=>''});
+  const sandbox = vm.createContext({ resumeSectionOrder, skillsFirstTemplate, chrome, studioStorage, createProfileRepository, createDockRecordsService, saveDockApplication:async input=>{const raw=chrome.storage.local.values.appliedList||[];await chrome.storage.local.set({appliedList:[{jobTitle:input.jobTitle,jobLink:input.jobLink,companyName:input.companyName,companyLink:input.companyLink,profileName:input.profileDetails.profileName,status:'applied',date:input.appliedDate.toString()},...raw]});},syncDockApplication:async()=>{},deleteDockApplication:async()=>{},openDockStudioPreview, requireEmbeddedEditor, handleCaptureHotkey, DASHBOARD_OPERATIONS,isSubmittedPreviewSender:sender=>isSubmittedPreviewSender(sender,chrome),isNativeDockSender: sender => isNativeDockSender(sender, chrome), PROMPT_SETTINGS_OPERATIONS, crypto: webcrypto, TextEncoder, TextDecoder, URL, console, structuredClone, setTimeout, clearTimeout });
+  Object.assign(sandbox,{createStudioHeaderPreferences,createProfileResumeRenderer,buildStudioPrompt:buildPrompt,createRecordPDFRenderer,configureNativePanel,configureAIApply:()=>({}),configureMeetingWorkflow,initializeLocalApp,parseResumeUpload:(input,{parse,fallback})=>(parse||fallback)(input),createSingleProfileService,PROFILE_OPERATIONS,createApplicationPromptRepository,createQueueResumeExports,createDockApplyService,parseResumeFile:async()=>({}),generateDockAnswer:async()=>''});
   sandbox.configureSupabaseConnection = browser => configureSupabaseConnection(browser, { storage: memoryStorage() });
   sandbox.configureWorkspaceServices = configureWorkspaceServices;
   const source = (await readFile(runtimePath('service-worker.js'), 'utf8')).replace(/^import[^\n]+\n/gm, '');
   vm.runInContext(source, sandbox);
-  const workspace = { id: chrome.runtime.id, url: chrome.runtime.getURL('workspace.html'), frameId: 1, documentId: 'editor-document', tab: { id: 100, windowId: 41 } };
+  const workspace = { id: chrome.runtime.id, url: chrome.runtime.getURL('workspace.html'), frameId: 1, documentId: 'editor-document', tab: { id: 100, windowId: 41, url: chrome.runtime.getURL('preview.html') } };
   const identity = { workspaceId: '41', workspaceInstanceId: crypto.randomUUID() };
   async function request(operation, payload = {}, sender = workspace) {
     const message = { version: 1, requestId: crypto.randomUUID(), operation, payload, ...identity };
@@ -117,7 +116,7 @@ async function coordinator(t, {withProfile=true}={}) {
 
 test('the Profile page replaces a resume through the actual worker without creating another profile',async t=>{
   const app=await coordinator(t);app.sandbox.parseResumeFile=async()=>({nameData:{firstName:'Resume',lastName:'Person',preferredName:false},jobData:[],educationData:[],skillsData:['Testing']});
-  const sender={id:app.chrome.runtime.id,url:app.chrome.runtime.getURL('options.html#/settings/profile'),frameId:0,tab:{id:7,windowId:41}};
+  const sender={id:app.chrome.runtime.id,url:app.chrome.runtime.getURL('sidepanel.html#/settings/profile'),frameId:0};
   const initial=await app.request('PROFILE_STATE',{},sender);assert.equal(initial.ok,true,initial.error?.message);
   const updated=await app.request('PROFILE_RESUME_UPLOAD',{base64:'cGRm',fileName:'replacement.pdf',expectedRevision:initial.result.candidate.revision,mutationId:crypto.randomUUID()},sender);
   assert.equal(updated.ok,true,updated.error?.message);assert.equal(updated.result.candidate.id,initial.result.candidate.id);assert.equal(updated.result.candidate.profile.nameData.firstName,'Resume');assert.equal(app.chrome.storage.local.values.profile.resumeData.fileName,'replacement.pdf');
@@ -128,7 +127,7 @@ test('the Profile page replaces a resume through the actual worker without creat
 
 test('current profile resume renders through the real Studio engine using the saved default style and keeps editor text intact',async t=>{
   const app=await coordinator(t),renderer=await resumeRenderer(),{chrome,request}=app;
-  const sender={id:chrome.runtime.id,url:chrome.runtime.getURL('options.html#/settings/profile'),frameId:0,tab:{id:7,windowId:41}};
+  const sender={id:chrome.runtime.id,url:chrome.runtime.getURL('sidepanel.html#/settings/profile'),frameId:0};
   const initial=(await request('PROFILE_STATE',{},sender)).result.candidate,document=structuredClone(initial.document);
   document.applicationPreferences={...document.applicationPreferences,preferredDocumentTemplateId:'harvard',defaultDocumentStyle:{documentTemplate:{id:'harvard',version:1},formattingOverrides:{headerAlignment:'right',accentColor:'#6550ce'}}};
   const styled=await request('CANDIDATE_SAVE',{candidateId:initial.id,expectedRevision:initial.revision,document,mutationId:crypto.randomUUID()});assert.equal(styled.ok,true,styled.error?.message);
@@ -210,17 +209,18 @@ test('Studio rejects page-script senders and preserves revision conflict checks'
   assert.equal(conflict.error.code, 'CONFLICT');
 });
 
-test('web pages can open a preview but cannot impersonate the dock or change candidates', async t => {
+test('only the native panel can launch Resume Studio and open its own tracker views', async t => {
   const { request, chrome } = await coordinator(t);
-  const web = { id: chrome.runtime.id, url: chrome.runtime.getURL('options.html#/profile'), frameId: 0, tab: { id: 7, windowId: 41 } };
-  for (const operation of ['WORKSPACE_ATTACH', 'CANDIDATE_IMPORT', 'CANDIDATE_GET', 'CANDIDATE_SAVE', 'PREVIEW_OPEN']) {
-    assert.equal(await request(operation, {}, web), null, operation);
+  const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('sidepanel.html'), frameId: 0 };
+  for (const operation of ['WORKSPACE_ATTACH', 'CANDIDATE_IMPORT', 'PREVIEW_OPEN']) {
+    assert.equal(await request(operation, {}, sender), null, operation);
   }
-  const wrongWindow = await request('OPEN_STUDIO_PREVIEW', { windowId: 42 }, web);
-  assert.equal(wrongWindow.ok, false);
+  chrome.windows.get = async id => ({ type: id === 41 ? 'normal' : 'popup' });
+  const wrongWindow = await request('OPEN_STUDIO_PREVIEW', { windowId: 42 }, sender);
   assert.equal(wrongWindow.error.code, 'PREVIEW_OWNER_REQUIRED');
-  assert.equal(await request('OPEN_STUDIO_PREVIEW', { windowId: 41 }, { ...web, url: 'https://example.test/options.html' }), null);
-  assert.equal(await request('OPEN_STUDIO_PREVIEW', { windowId: 41 }, { ...web, frameId: 1 }), null);
+  for (const blocked of [{ ...sender, tab: { id: 7 } }, { ...sender, frameId: 1 }, { ...sender, url: 'https://example.test/sidepanel.html' }]) {
+    assert.equal(await request('OPEN_STUDIO_PREVIEW', { windowId: 41 }, blocked), null);
+  }
 });
 
 test('reference dashboards read the single profile while other pages cannot use dashboard operations', async t => {
@@ -236,7 +236,7 @@ test('reference dashboards read the single profile while other pages cannot use 
   }
 });
 
-test('dock and web queue editors share records while rejecting external pages and child frames', async t => {
+test('the native queue prepares and restores Studio documents while rejecting external pages and child frames', async t => {
   const {request,chrome,createdTabs}=await coordinator(t);
   chrome.runtime.sendMessage=async()=>({ok:true});
   const sender={id:chrome.runtime.id,url:chrome.runtime.getURL('sidepanel.html'),frameId:0};
@@ -258,24 +258,21 @@ test('dock and web queue editors share records while rejecting external pages an
   const restored=await request('DOCK_RECORDS_OPEN_RESUME',{id:record.id,expectedRevision:record.revision,windowId:41},sender);assert.equal(restored.ok,true,restored.error?.message);
   const restoredDraft=(await request('STUDIO_BOOTSTRAP',{candidateId:record.candidateId})).result.record.draft;assert.equal(restoredDraft.cvJsonRaw,record.resume.cvJsonRaw);assert.equal(restoredDraft.coverLetterRaw,record.resume.coverLetterRaw);assert.deepEqual(restoredDraft.documentTemplate,record.resume.documentTemplate);assert.deepEqual(restoredDraft.bindings,record.resume.snapshot.bindings);
   assert.ok(createdTabs.some(tab=>tab.url.startsWith(chrome.runtime.getURL('preview.html'))));assert.equal(createdTabs.length,1,'View resume reuses the existing Resume Studio web tab');
-  const webState=await request('DOCK_RECORDS_STATE',{}, {...sender,url:chrome.runtime.getURL('options.html#/?tab=queue')});assert.equal(webState.ok,true);assert.equal(webState.result.jobs[0].id,record.id);
+  assert.equal(await request('DOCK_RECORDS_STATE',{}, {...sender,url:chrome.runtime.getURL('options.html#/?tab=queue')}),null);
   for(const operation of DOCK_RECORD_OPERATIONS)for(const blocked of [{...sender,frameId:1},{...sender,url:'https://example.test/dashboard.html'}])assert.equal(await request(operation,{},blocked),null,operation);
 });
 
-test('web Studio launch reuses the requesting options tab without creating another tab', async t => {
+test('Resume Studio reuses its preview tab within the native panel?s window', async t => {
   const { request, chrome, createdTabs } = await coordinator(t);
-  const updates = [];
-  chrome.tabs.get = async id => ({ id, windowId: 41, url: chrome.runtime.getURL(id === 17 ? 'options.html#/dashboard' : 'preview.html') });
-  chrome.tabs.update = async (id, input) => { updates.push({ id, ...input }); return { id, windowId: 41, ...input }; };
-  const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('options.html#/dashboard'), frameId: 0, tab: { id: 17, windowId: 41 } };
-  const response = await request('OPEN_STUDIO_PREVIEW', { windowId: 41, tabId: 17 }, sender);
+  const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('sidepanel.html'), frameId: 0 };
+  const response = await request('OPEN_STUDIO_PREVIEW', { windowId: 41 }, sender);
   assert.equal(response.ok, true, response.error?.message);
-  assert.equal(response.result.tabId, 17);
-  assert.equal(updates.length, 1); assert.equal(updates[0].id, 17);
-  assert.ok(updates[0].url.startsWith(chrome.runtime.getURL('preview.html?owner=')));
-  assert.equal(createdTabs.length, 0);
-  const wrongTab = await request('OPEN_STUDIO_PREVIEW', { windowId: 41, tabId: 18 }, sender);
-  assert.equal(wrongTab.ok, false); assert.equal(updates.length, 1);
+  assert.equal(response.result.tabId, 100);
+  assert.equal(createdTabs.length, 1);
+  assert.ok(createdTabs[0].url.startsWith(chrome.runtime.getURL('preview.html?owner=')));
+  const again = await request('OPEN_STUDIO_PREVIEW', { windowId: 41 }, sender);
+  assert.equal(again.result.tabId, 100);
+  assert.equal(createdTabs.length, 1);
 });
 
 test('the parent preview connects to its embedded editor and stays open independently of the dashboard', async t => {
@@ -306,7 +303,7 @@ test('the parent preview connects to its embedded editor and stays open independ
 
 test('v2 prompt settings save templates, assignments and profile instructions with scoped permissions and revision checks', async t => {
   const { request, chrome, sandbox } = await coordinator(t);
-  const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('options.html#/settings/prompts'), frameId: 0, tab: { id: 7, windowId: 41 } };
+  const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('sidepanel.html#/settings/prompts'), frameId: 0 };
   const loaded = await request('PROMPT_SETTINGS', {}, sender);
   assert.equal(loaded.ok, true);
   const originalProfile = structuredClone(chrome.storage.local.values.profile);
@@ -346,7 +343,7 @@ test('v2 prompt settings save templates, assignments and profile instructions wi
 
 test('owned Studio prompt selection preserves the single profile and its drafts', async t => {
   const { request, chrome } = await coordinator(t);
-  const settings = { id: chrome.runtime.id, url: chrome.runtime.getURL('options.html#/settings/prompts'), frameId: 0 };
+  const settings = { id: chrome.runtime.id, url: chrome.runtime.getURL('sidepanel.html#/settings/prompts'), frameId: 0 };
   const initial = (await request('WORKSPACE_BOOTSTRAP')).result;
   const original = structuredClone(chrome.storage.local.values.profile);
   const prompts = await request('PROMPT_SETTINGS', { candidateId: initial.candidate.id });
@@ -374,16 +371,28 @@ test('owned Studio prompt selection preserves the single profile and its drafts'
   assert.equal(restored.candidate.document.applicationPreferences.assignedPromptTemplateId, template.id);
 });
 
-test('legacy Studio profile routes still open SpeedyApply profile pages', async t => {
-  const { request, createdTabs } = await coordinator(t);
-  await request('WORKSPACE_ATTACH', { visible: true });
+test('Resume Studio opens profile settings in the existing browser window', async t => {
+  const { request, createdTabs, chrome } = await coordinator(t);
+  const opened = [], published = [];
+  chrome.sidePanel.open = async options => opened.push(options);
+  chrome.runtime.sendMessage = async message => published.push(message);
+  const getContexts = chrome.runtime.getContexts;
+  const sender = { id: chrome.runtime.id, url: chrome.runtime.getURL('sidepanel.html') };
+  chrome.runtime.getContexts = async filter => filter.contextTypes?.includes('SIDE_PANEL')
+    ? [{ contextType: 'SIDE_PANEL', documentUrl: sender.url, windowId: 41 }] : getContexts(filter);
+  const takeView = () => new Promise(resolve => {
+    for (const listen of chrome.runtime.onMessage.listeners) listen({type:'native-panel:request',action:'take-view',windowId:41},sender,resolve);
+  });
   const response = await request('PROMPT_OPEN_SETTINGS', { candidateId: null });
-  assert.equal(response.ok, true);
-  assert.equal(createdTabs[0].url, 'chrome-extension://autofill-test/options.html#/settings/profile/new');
+  assert.equal(response.ok, true, response.error?.message);
+  assert.equal((await takeView()).result.view, '/settings/profile/new');
   const state = await request('WORKSPACE_BOOTSTRAP');
   const edit = await request('PROMPT_OPEN_SETTINGS', { candidateId: state.result.candidate.document.candidate.id });
-  assert.equal(edit.ok, true);
-  assert.equal(createdTabs[1].url, 'chrome-extension://autofill-test/options.html#/settings/profile');
+  assert.equal(edit.ok, true, edit.error?.message);
+  assert.equal((await takeView()).result.view, '/settings/profile');
+  assert.deepEqual(opened, [{windowId:41}, {windowId:41}]);
+  assert.equal(published.filter(message => message.type === 'native-panel:show').length, 2);
+  assert.equal(createdTabs.length, 0);
 });
 
 test('embedded editor settings flush accepts its owning page and rejects other tabs and stale owners', async () => {
@@ -409,24 +418,13 @@ test('embedded editor settings flush accepts its owning page and rejects other t
   assert.equal(response.ok, false); assert.equal(flushed, 1);
 });
 
-test('Studio launch opens its web page and dashboard navigation reuses its tab', async () => {
+test('the native dock sends a window-scoped Resume Studio launch', async () => {
   let launched;
   const opening = openStudioDock(41, { runtime: { sendMessage: async input => { launched = input; return { ok: true, result: {} }; } } });
   assert.equal(launched.operation, 'OPEN_STUDIO_PREVIEW');
   assert.deepEqual(launched.payload, { windowId: 41 });
   await opening;
   await assert.rejects(openStudioDock(null));
-  let updated;
-  const browser = {
-    runtime: { getURL: file => `chrome-extension://test/${file}` },
-    windows: { getCurrent: async () => ({ id: 41 }) },
-    tabs: {
-      query: async () => [{ id: 7, url: 'chrome-extension://test/options.html#/profile' }],
-      update: async (id, options) => { updated = { id, options }; },
-    },
-  };
-  await openDashboard('/resume-studio', browser);
-  assert.deepEqual(updated, { id: 7, options: { url: 'chrome-extension://test/options.html#/resume-studio', active: true } });
 });
 
 test('the imported document renderer produces a PDF from a candidate and CV snapshot', async t => {
@@ -487,10 +485,10 @@ test('prompt role responsibilities and short context save independently through 
   const {request,chrome}=await coordinator(t);
   const profile=structuredClone(chrome.storage.local.values.profile);
   profile.jobData=[{id:'role-one',jobTitle:'Engineer',company:'Employer',location:'Remote',startDate:'2020-01',endDate:'',currentlyWorkHere:true,description:'Built reliable services.'}];
-  const profileSender={id:chrome.runtime.id,url:chrome.runtime.getURL('options.html#/settings/profile'),frameId:0};
+  const profileSender={id:chrome.runtime.id,url:chrome.runtime.getURL('sidepanel.html#/settings/profile'),frameId:0};
   const created=await request('PROFILE_SAVE',{profile,expectedProfile:chrome.storage.local.values.profile,mutationId:crypto.randomUUID()},profileSender);
   assert.equal(created.ok,true);
-  const original=structuredClone(chrome.storage.local.values.profile),sender={...profileSender,url:chrome.runtime.getURL('options.html#/settings/ai/prompt')};
+  const original=structuredClone(chrome.storage.local.values.profile),sender={...profileSender,url:chrome.runtime.getURL('sidepanel.html#/settings/ai/prompt')};
   const loaded=await request('PROMPT_SETTINGS',{},sender),candidate=loaded.result.candidate,role=candidate.document.companies[0];
   const document=structuredClone(candidate.document);
   document.applicationPreferences.resumePrompt={roles:{[role.id]:{responsibilities:'Delivered payment integrations.',shortDetail:'Led the platform team.'}}};
@@ -507,7 +505,7 @@ test('prompt role responsibilities and short context save independently through 
 
 test('AI Candidate Form persists prompt defaults without changing the base profile',async t=>{
  const {request,chrome}=await coordinator(t);
- const sender={id:chrome.runtime.id,url:chrome.runtime.getURL('options.html#/settings/ai/candidate'),frameId:0};
+ const sender={id:chrome.runtime.id,url:chrome.runtime.getURL('sidepanel.html#/settings/ai/candidate'),frameId:0};
  const original=structuredClone(chrome.storage.local.values.profile);
  const loaded=await request('PROMPT_SETTINGS',{},sender);assert.equal(loaded.ok,true);
  const candidate=loaded.result.candidate,document=structuredClone(candidate.document);
@@ -520,7 +518,7 @@ test('AI Candidate Form persists prompt defaults without changing the base profi
 
 test('Resume Studio website visibility persists and filters rendered links without removing saved profile URLs',async t=>{
  const {request,chrome,sandbox}=await coordinator(t),loaded=await request('STUDIO_BOOTSTRAP',{}),candidate=loaded.result.record?.candidate||loaded.result.candidate;
- const initial=candidate||(await request('PROMPT_SETTINGS',{}, {id:chrome.runtime.id,url:chrome.runtime.getURL('options.html#/settings/ai/prompt'),frameId:0})).result.candidate;
+ const initial=candidate||(await request('PROMPT_SETTINGS',{}, {id:chrome.runtime.id,url:chrome.runtime.getURL('sidepanel.html#/settings/ai/prompt'),frameId:0})).result.candidate;
  const document=structuredClone(initial.document);document.personalDetails={...document.personalDetails,onlinePresence:{linkedin:'https://linkedin.com/in/example',github:'https://github.com/example',website:'https://example.test'}};
  let saved=await request('CANDIDATE_SAVE',{candidateId:initial.id,expectedRevision:initial.revision,document,mutationId:crypto.randomUUID()});assert.equal(saved.ok,true,JSON.stringify(saved.error));const profile=structuredClone(chrome.storage.local.values.profile);
  assert.deepEqual(Array.from(sandbox.ie(saved.result.candidate).links),Object.values(document.personalDetails.onlinePresence));
@@ -530,7 +528,7 @@ test('Resume Studio website visibility persists and filters rendered links witho
 });
 
 test('new Studio drafts use the saved default template and formatting without replacing an existing draft',async t=>{
- const {request,chrome}=await coordinator(t),settings=await request('PROMPT_SETTINGS',{}, {id:chrome.runtime.id,url:chrome.runtime.getURL('options.html#/settings/ai/prompt'),frameId:0}),candidate=settings.result.candidate,document=structuredClone(candidate.document);
+ const {request,chrome}=await coordinator(t),settings=await request('PROMPT_SETTINGS',{}, {id:chrome.runtime.id,url:chrome.runtime.getURL('sidepanel.html#/settings/ai/prompt'),frameId:0}),candidate=settings.result.candidate,document=structuredClone(candidate.document);
  document.applicationPreferences={...document.applicationPreferences,preferredDocumentTemplateId:'harvard',defaultDocumentStyle:{documentTemplate:{id:'harvard',version:1},formattingOverrides:{headerAlignment:'right',accentColor:'#6550ce'}}};const saved=await request('CANDIDATE_SAVE',{candidateId:candidate.id,expectedRevision:candidate.revision,document,mutationId:crypto.randomUUID()});assert.equal(saved.ok,true,JSON.stringify(saved.error));await chrome.storage.session.remove('draft:candidate:'+candidate.id);
  const created=await request('STUDIO_BOOTSTRAP',{candidateId:candidate.id});assert.equal(created.ok,true,JSON.stringify(created.error));assert.equal(created.result.record.draft.documentTemplate.id,'harvard');assert.deepEqual(created.result.record.draft.formattingOverrides,document.applicationPreferences.defaultDocumentStyle.formattingOverrides);
  const next=structuredClone(saved.result.candidate.document);next.applicationPreferences.defaultDocumentStyle.formattingOverrides.headerAlignment='center';await request('CANDIDATE_SAVE',{candidateId:candidate.id,expectedRevision:saved.result.candidate.revision,document:next,mutationId:crypto.randomUUID()});const reopened=await request('STUDIO_BOOTSTRAP',{candidateId:candidate.id});assert.equal(reopened.result.record.draft.id,created.result.record.draft.id);assert.equal(reopened.result.record.draft.formattingOverrides.headerAlignment,'right');

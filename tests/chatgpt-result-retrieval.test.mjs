@@ -2,7 +2,7 @@ import { providerContext } from './helpers/provider-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Window} from 'happy-dom';
-import {generationPrompt,validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
+import {validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
 import {DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
 
 const job={id:'job',input:{prompt:'My resume template',profile:{name:'Candidate'},job:{company:'Employer',role:'Engineer',url:'https://example.test/job',description:'Build reliable services.'}}};
@@ -12,7 +12,8 @@ async function fixture(t){
   const win=new Window({url:'https://chatgpt.com/c/current'});t.after(()=>win.happyDOM.abort());
   win.HTMLElement.prototype.getClientRects=function(){return [{}];};
   const doc=win.document;doc.body.innerHTML='<main></main><form><textarea id="prompt-textarea"></textarea><button data-testid="send-button" disabled>Send</button></form>';
-  const run={id:'run',jobId:job.id,prompt:generationPrompt(job,'run',{selectedModules:['job']}),outputFormat:'combined-json',documentContractVersion:DOCUMENT_CONTRACT_VERSION,sendIntentAt:1,submittedAt:2,baseline:{users:0,answers:0}};
+  const prompt='Analyze the employer, role, and salary in the saved listing and return the job details as a single JSON code block.\n\n'+job.input.job.description;
+  const run={id:'run',jobId:job.id,prompt,selectedModules:['job'],outputFormat:'combined-json',documentContractVersion:DOCUMENT_CONTRACT_VERSION,sendIntentAt:1,submittedAt:2,baseline:{users:0,answers:0}};
   const context=await providerContext(win, 'chatgpt', { run });
   function user(text=run.prompt,id='current'){
     const article=doc.createElement('article');article.dataset.messageAuthorRole='user';article.dataset.messageId=id;article.textContent=text;doc.querySelector('main').append(article);return article;

@@ -34,6 +34,8 @@ test('closing and mounting the dock restores Applications while an explicit navi
  host.querySelector('.jr-card-main').click();for(let i=0;i<100&&host.querySelector('#jr-detail').hidden;i++)await new Promise(resolve=>setTimeout(resolve,5));const selected=host.querySelector('#jr-detail-company').textContent;assert.ok(selected);dock.close();await new Promise(resolve=>setTimeout(resolve,10));
  dock=mountDockDashboard(host,{browser:app.browser,privateStorage:app.storage});await dock.ready;assert.equal(dock.root.dataset.dockView,'applications');assert.equal(host.querySelector('#jr-detail-company').textContent,selected);assert.equal(host.querySelector('#jr-detail').hidden,false);dock.close();
  const explicit=mountDockDashboard(host,{browser:app.browser,privateStorage:app.storage,initialView:'meetings'});await explicit.ready;assert.equal(explicit.root.dataset.dockView,'meetings');explicit.close();
+ const legacy=createDockState({browser:app.browser,scope:'dock'});await legacy.ready;await legacy.patch({view:'meetings'});
+ dock=mountDockDashboard(host,{browser:app.browser,privateStorage:app.storage});await dock.ready;assert.equal(dock.root.dataset.dockView,'dashboard');assert.equal(host.querySelector('#dock-meetings'),null);dock.close();
 });
 
 test('Autofill consumes profile reusable answers and reloads the latest reuse and recording settings',async t=>{

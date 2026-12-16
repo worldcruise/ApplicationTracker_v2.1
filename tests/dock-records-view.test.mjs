@@ -8,6 +8,7 @@ import { JOB_RECORDS_MARKUP } from '#runtime/studio/job-records-markup.js';
 import { DASHBOARD_MARKUP } from '#runtime/studio/reference-dashboard-markup.js';
 import { mountReferenceDashboard } from '#runtime/studio/reference-dashboard.js';
 import {createMeetingSamples} from './fixtures/meeting-samples.mjs';
+import {readTrackerRecords} from '../extension/src/services/supabase/tracker-records.js';
 
 async function until(condition) { for(let i=0;i<200;i++){if(condition())return;await delay(5);}throw Error('The dock did not settle.'); }
 async function view(t,options={}) {
@@ -216,6 +217,57 @@ test('application cards match queue actions and ordinary record edits preserve t
 
 });
 
+test('application cards, details, and list use the database creation time', async t => {
+  const app = await view(t);
+  const createdAt = '2026-10-09T12:04:55.000Z';
+  const updatedAt = '2026-12-15T15:30:00.000Z';
+  const application = {
+    id: 42, company: 'Cloud Company', role: 'Engineer', status: 'interview',
+    created_at: createdAt, updated_at: updatedAt,
+  };
+  const cloud = await readTrackerRecords({
+    from(table) {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        order: () => query,
+        limit: () => query,
+        is: () => query,
+        then: resolve => resolve({ data: table === 'application_records' ? [application] : [] }),
+      };
+      return query;
+    },
+  }, 'test-user');
+  const send = app.browser.runtime.sendMessage;
+  app.browser.runtime.sendMessage = async message => {
+    const reply = await send(message);
+    if (message.operation === 'DOCK_RECORDS_STATE' && message.payload.includeCloud) {
+      reply.result.applications.push(...cloud.applications);
+    }
+    return reply;
+  };
+  await app.api.refresh();
+  const id = cloud.applications[0].id;
+  const card = app.$(`article[data-id="${id}"]`);
+  assert.equal(card.querySelector('.jr-status'), null);
+  assert.ok(card.querySelector('.jr-record-head time'));
+  assert.equal(card.getAttribute('aria-label'), 'Cloud Company · Engineer');
+  assert.match(card.querySelector('time').textContent, /^Applied at /);
+  assert.equal(card.querySelector('time').dateTime, createdAt);
+
+  await app.click(`[data-id="${id}"] .jr-card-main`);
+  assert.equal(app.$('#jr-detail-updated').dateTime, createdAt);
+  assert.match(app.$('#jr-detail-updated').textContent, /^Applied at /);
+  assert.ok(![...app.$('#jr-record-fields').querySelectorAll('.jr-field > span:first-child')]
+    .some(field => ['Status', 'Created', 'Updated'].includes(field.textContent)));
+
+  await app.click('[data-command="back"]');
+  app.api.setLayout('list');
+  assert.deepEqual([...app.$('.jr-record-table thead tr').children].map(cell => cell.textContent),
+    ['Company', 'Role', 'Salary', 'Applied at', 'JD', 'Resume', 'Cover letter', 'Actions']);
+  assert.equal(app.$(`tr[data-id="${id}"] time`).dateTime, createdAt);
+});
+
 test('salary edits persist to queue cards without invalidating a saved resume',async t=>{
   const app=await view(t),record=await app.ready(await app.create('salary'));
   await app.api.show('queue');await app.click(`[data-id="${record.id}"] .jr-card-main`);
@@ -275,33 +327,71 @@ test('Dashboard back navigation is immediate even when saving queue state fails'
   await delay(10);assert.match(app.$('#jr-feedback').textContent,/Unsaved edits remain/);
 });
 
-test('dock tiles show pending queue counts and meeting actions without the old summary or quick-action counts',async t=>{
+test('the sidebar shows application and queue counts without Meetings and Resume Studio shortcuts',async t=>{
   const page=new Window();page.document.body.innerHTML=DASHBOARD_MARKUP;const root=page.document.querySelector('#at-reference-dock'),f=await dockFixture(t);
   await f.browser.storage.local.set({appliedList:createMeetingSamples()});
   f.browser.runtime.sendMessage=async message=>({ok:true,result:message.operation==='DOCK_RECORDS_STATE'?{jobs:[{id:'one',status:'Ready'},{id:'two',status:'Queued'}],applications:[]}:{candidate:null,candidates:[]}});
-  let selected,attention;
-  const close=mountReferenceDashboard(root,f.browser,{privateStorage:f.storage,onApplications:tab=>{selected=tab;},onMeetings:needed=>{attention=needed;}});t.after(async()=>{close();await page.happyDOM.abort();});
+  let selected;
+  const close=mountReferenceDashboard(root,f.browser,{privateStorage:f.storage,onApplications:tab=>{selected=tab;}});t.after(async()=>{close();await page.happyDOM.abort();});
   await until(()=>root.querySelector('.rd-stat-resume strong').textContent==='2');
   assert.ok(root.querySelector('.rd-stats').firstElementChild.classList.contains('rd-stat-applications'));
   assert.equal(root.querySelector('.rd-stat-resume .rd-stat-label').textContent,'Pending');
   assert.equal(root.querySelector('.rd-stat-resume svg').classList.contains('lucide-file-text'),true);
   assert.equal(root.querySelector('.rd-queue-summary,.rd-action-count'),null);
-  assert.equal(root.querySelector('.rd-stat-meetings').dataset.needsAction,'true');
+  assert.equal(root.querySelectorAll('.rd-stat').length,2);
+  assert.equal(root.querySelector('.rd-stat-meetings,[data-action="Meetings"],[data-action="Resume Studio"]'),null);
   assert.equal(root.querySelector('.rd-stat-hint'),null);
   root.querySelector('.rd-stat-resume').click();await until(()=>selected==='queue');
-  root.querySelector('.rd-stat-meetings').click();await until(()=>attention===true);
   assert.match(root.querySelector('.rd-logo img').src,/icon\.png$/);
 });
 
-test('dock logo opens the web Dashboard and reuses its existing tab',async t=>{
+test('the sidebar shows progress for today’s submissions and updates when the target changes', async t => {
+  const page = new Window();
+  page.document.body.innerHTML = DASHBOARD_MARKUP;
+  const root = page.document.querySelector('#at-reference-dock');
+  const f = await dockFixture(t);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toISOString();
+  await f.browser.storage.local.set({
+    appliedList: [{ jobTitle: 'Today', date: today }, { jobTitle: 'Yesterday', date: yesterday }],
+    dailyGoal: 4,
+  });
+  f.browser.runtime.sendMessage = async message => ({
+    ok: true,
+    result: message.operation === 'DOCK_RECORDS_STATE'
+      ? { jobs: [], applications: [{ id: 'cloud', role: 'Cloud application', createdAt: today, readOnly: true }] }
+      : { candidate: null },
+  });
+  const close = mountReferenceDashboard(root, f.browser, { privateStorage: f.storage });
+  t.after(async () => { close(); await page.happyDOM.abort(); });
+  const progress = root.querySelector('#rd-goal-progress');
+  const count = root.querySelector('#rd-goal-count');
+  await until(() => count.textContent === '2/4');
+  assert.equal(root.querySelector('.rd-stat-applications strong').textContent, '2');
+  assert.equal(progress.value, 2);
+  assert.equal(progress.max, 4);
+  assert.equal(progress.parentElement.textContent.trim(), '2/4');
+
+  await f.browser.storage.local.set({ dailyGoal: 1 });
+  await until(() => count.textContent === '2/1');
+  assert.equal(progress.value, 1);
+  assert.equal(progress.max, 1);
+  assert.equal(progress.getAttribute('aria-valuetext'), '2 of 1 applications');
+
+  await f.browser.storage.local.set({ dailyGoal: 0 });
+  await until(() => count.textContent === '2/10');
+  assert.equal(progress.max, 10);
+});
+
+test('dock logo opens Dashboard within the panel',async t=>{
   const page=new Window();page.document.body.innerHTML=DASHBOARD_MARKUP;const root=page.document.querySelector('#at-reference-dock'),f=await dockFixture(t);
   f.browser.runtime.sendMessage=async()=>({ok:true,result:{candidate:null,candidates:[]}});
-  const close=mountReferenceDashboard(root,f.browser);t.after(async()=>{close();await page.happyDOM.abort();});
+  let shown=0;
+  const close=mountReferenceDashboard(root,f.browser,{onDashboard:()=>shown++});t.after(async()=>{close();await page.happyDOM.abort();});
   const logo=root.querySelector('button.rd-brand');assert.equal(logo.getAttribute('aria-label'),'Open Dashboard');logo.querySelector('img').dispatchEvent(new page.MouseEvent('click',{bubbles:true}));
-  await until(()=>f.tabs.length===1);assert.equal(f.tabs[0].url,f.browser.runtime.getURL('options.html')+'#/dashboard');
-  await until(()=>!logo.disabled);let activated;
-  f.browser.tabs.query=async()=>[{id:44,url:f.tabs[0].url}];f.browser.tabs.update=async(id,options)=>{activated={id,...options};};logo.click();await until(()=>activated);
-  assert.equal(activated.id,44);assert.equal(activated.active,true);assert.equal(f.tabs.length,1);
+  assert.equal(shown,1);
+  assert.equal(f.tabs.length,0);
 });
 
 test('dock Applications opens its internal workspace and the original dashboard remains mounted',async t=>{
@@ -314,10 +404,12 @@ test('dock Applications opens its internal workspace and the original dashboard 
 });
 
 test('actual dock entry point switches to the workspace and back without navigating a web page',async t=>{
-  const page=new Window({settings:{disableIframePageLoading:true}}),f=await dockFixture(t),previous={document:globalThis.document,window:globalThis.window,chrome:globalThis.chrome};
+  const page=new Window({url:'chrome-extension://dock-test/sidepanel.html',settings:{disableIframePageLoading:true}}),f=await dockFixture(t),previous={document:globalThis.document,window:globalThis.window,chrome:globalThis.chrome};
+  page.document.body.classList.add('native-panel');
   page.document.body.innerHTML='<div id="native-panel-root"></div>';globalThis.document=page.document;globalThis.window=page;globalThis.chrome=f.browser;
   f.browser.runtime.sendMessage=async message=>{
     if(message.operation==='SUPABASE_STATUS')return {version:1,ok:true,requestId:message.requestId,result:{status:'connected',role:'user',email:'member@example.test',userId:'member'}};
+    if(message.operation==='PROFILE_STATE')return {version:1,ok:true,requestId:message.requestId,result:{candidate:null}};
     try{return{ok:true,requestId:message.requestId,result:message.operation==='DASHBOARD_STATE'?{candidate:await f.deps.profiles.bootstrap(),candidates:[]} : message.operation==='DOCK_APPLY_STATE'?{candidate:{id:'candidate-1',name:'Test Candidate'},candidates:[],jobs:(await f.request('DOCK_RECORDS_STATE')).jobs,tabs:[],defaults:{},run:null}:await f.request(message.operation,message.payload)};}catch(error){return{ok:false,error:{message:error.message}};}
   };
   try{
@@ -331,6 +423,9 @@ test('actual dock entry point switches to the workspace and back without navigat
     assert.equal(page.document.querySelector('.jr-view-toolbar,.jr-record-table'),null);
     assert.equal(page.document.querySelector('.jr-tabs').hidden,true,'Applications no longer exposes a queue tab');
     assert.equal(page.document.querySelector('.jr-header h2').textContent,'Applications');
+    const card=page.document.querySelector('.jr-application-record');
+    assert.equal(card.querySelector('.jr-record-head time'),null);
+    assert.match(card.lastElementChild.textContent,/^Applied at /);
     page.document.querySelector('[data-command="manage"]').click();
     assert.deepEqual([...page.document.querySelectorAll('.jr-manage-menu [role=menuitem]')].filter(button=>!button.hidden).map(button=>button.textContent),['Add','Import','Export','Delete']);
     page.document.querySelector('[data-command="dashboard"]').click();await until(()=>!page.document.querySelector('.rd-main').hidden);
@@ -341,5 +436,16 @@ test('actual dock entry point switches to the workspace and back without navigat
     page.document.querySelector('.dock-ai-apply .dock-workspace-header button').click();assert.equal(page.document.querySelector('.rd-main').hidden,false);
     assert.equal(page.document.querySelector('#job-records-design').hidden,true);assert.equal(f.tabs.length,0);
     page.document.querySelector('.rd-stat-resume').click();await until(()=>page.document.querySelector('#at-reference-dock').dataset.dockView==='apply');assert.equal(page.document.querySelectorAll('.dock-ai-apply-frame').length,1);
+    page.dispatchEvent(new page.MessageEvent('message',{source:frame.contentWindow,origin:'chrome-extension://dock-test',data:{type:'ai-apply.open-profile',nonce:url.searchParams.get('nonce')}}));
+    await until(()=>page.document.querySelector('.native-panel-settings .af-profile'));
+    assert.equal(page.document.querySelector('.native-panel-content').hidden,true);
+    assert.equal(page.location.hash,'#/settings/profile');
+    page.document.querySelector('.native-panel-settings a[href="#/settings"]').click();
+    await until(()=>page.document.querySelector('.native-panel-settings-menu a[href="#/settings/profile"]'));
+    assert.equal(page.document.querySelector('.native-panel-settings .af-profile'),null);
+    page.document.querySelector('.native-panel-settings a[href="#/dashboard"]').click();
+    await until(()=>!page.document.querySelector('.native-panel-content').hidden);
+    assert.equal(page.document.querySelector('.dock-ai-apply-frame'),frame);
+    assert.equal(f.tabs.length,0);
   }finally{page.dispatchEvent(new page.Event('pagehide'));for(const[name,value]of Object.entries(previous))globalThis[name]=value;await page.happyDOM.abort();}
 });

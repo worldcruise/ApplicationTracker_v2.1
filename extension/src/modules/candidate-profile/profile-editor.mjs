@@ -3,53 +3,108 @@ import {profileValues} from './profile-values.js';
 import {phoneCountryCodes} from './phone-country-codes.js';
 import {connectAddressFields} from './profile-address.mjs';
 import {resumeUploadPayload,profileResumePreview,changedProfileSections} from './resume-profile-upload.mjs';
+import {profileSections} from './profile-sections.js';
 
-export function mountAutofillProfile(root,{read,save,preview,close=()=>{},mode='popup',initialSection,previewPDF=profileResumePreview,styledPreview}) {
+const resumeReviewPath=['resume','personal','education','experience','skills'];
+
+export function mountAutofillProfile(root,{read,save,preview,close=()=>{},mode='popup',initialSection,previewPDF=profileResumePreview,styledPreview,navigateSection,onSaved}) {
   const doc=root.ownerDocument,make=(tag,cls,text)=>{const node=doc.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
-  let original=null,profile=null,busy=false,busyLabel='',active=initialSection||(mode==='page'?'resume':'personal'),revision=null,pendingResume=null,changed=[],disposed=false,previewUrl=null,addressFields=null,previewRevision=0;
-  const sections=[['resume','Resume'],['personal','Personal information'],['education','Education'],['experience','Work experience'],['skills','Skills & languages'],['employment','Equal employment'],['preferences','Preferences']];
-  root.className='af-profile'+(mode==='page'?' af-profile-page':'');root.setAttribute('role',mode==='page'?'region':'dialog');if(mode!=='page')root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Autofill profile settings');
-  const header=make('header','af-header'),heading=make('div'),title=make('h1',null,'Autofill profile'),subtitle=make('p',null,'Review the information used to fill your applications.');heading.append(title,subtitle);
-  const dismiss=make('button','af-close','×');dismiss.type='button';dismiss.setAttribute('aria-label','Close profile settings');dismiss.addEventListener('click',close);header.append(heading);if(mode!=='page')header.append(dismiss);
-  const layout=make('div','af-layout'),nav=make('nav','af-nav'),content=make('form','af-content'),footer=make('footer','af-footer'),message=make('p','af-message'),saveButton=make('button','af-primary','Save profile');
-  nav.setAttribute('aria-label','Profile sections');message.setAttribute('role','status');saveButton.type='submit';saveButton.setAttribute('form','af-profile-form');content.id='af-profile-form';footer.append(message,saveButton);layout.append(nav,content);root.replaceChildren(header,layout,footer);
-  const sidebarToggle=make('button','af-sidebar-toggle');sidebarToggle.type='button';sidebarToggle.setAttribute('aria-label','Collapse profile sidebar');sidebarToggle.setAttribute('aria-expanded','true');nav.id=`af-sidebar-${crypto.randomUUID()}`;sidebarToggle.setAttribute('aria-controls',nav.id);
-  const sidebarIcon=doc.createElementNS('http://www.w3.org/2000/svg','svg');sidebarIcon.setAttribute('viewBox','0 0 24 24');sidebarIcon.setAttribute('fill','none');sidebarIcon.setAttribute('stroke','currentColor');sidebarIcon.setAttribute('stroke-width','1.8');sidebarIcon.setAttribute('aria-hidden','true');
-  const outline=doc.createElementNS(sidebarIcon.namespaceURI,'rect');for(const [key,value]of Object.entries({x:3,y:4,width:18,height:16,rx:2}))outline.setAttribute(key,value);const divider=doc.createElementNS(sidebarIcon.namespaceURI,'path');divider.setAttribute('d','M9 4v16');sidebarIcon.append(outline,divider);sidebarToggle.append(sidebarIcon);header.prepend(sidebarToggle);
-  sidebarToggle.addEventListener('click',()=>{nav.hidden=!nav.hidden;sidebarToggle.setAttribute('aria-expanded',String(!nav.hidden));sidebarToggle.setAttribute('aria-label',nav.hidden?'Expand profile sidebar':'Collapse profile sidebar');});
+  const paged=Boolean(navigateSection);
+  let original=null,profile=null,busy=false,busyLabel='',active=paged?null:initialSection||(mode==='page'?'resume':'personal'),revision=null,pendingResume=null,changed=[],disposed=false,previewUrl=null,addressFields=null,previewRevision=0;
+  let failedResumeFile=null;
+  root.className='af-profile'+(mode==='page'?' af-profile-page':'')+(paged?' af-profile-paged':'');root.setAttribute('role',mode==='page'?'region':'dialog');if(mode!=='page')root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Autofill profile settings');
+  const layout=make('div','af-layout'),nav=make('nav','af-nav'),content=make('form','af-content'),footer=make('footer','af-footer'),message=make('p','af-message');
+  const actions=make('div','af-footer-actions'),backButton=make('button','af-link','Back'),submitButton=make('button','af-primary','Save profile');
+  nav.setAttribute('aria-label','Profile sections');message.setAttribute('role','status');backButton.type='button';backButton.hidden=true;
+  submitButton.type='submit';submitButton.setAttribute('form','af-profile-form');content.id='af-profile-form';
+  actions.append(backButton,submitButton);footer.append(message,actions);layout.append(nav,content);root.replaceChildren(layout,footer);
+  let dismiss;
+  if(!paged){
+    const header=make('header','af-header'),heading=make('div'),title=make('h1',null,'Autofill profile'),subtitle=make('p',null,'Review the information used to fill your applications.');heading.append(title,subtitle);
+    dismiss=make('button','af-close','×');dismiss.type='button';dismiss.setAttribute('aria-label','Close profile settings');dismiss.addEventListener('click',close);header.append(heading);if(mode!=='page')header.append(dismiss);
+    const sidebarToggle=make('button','af-sidebar-toggle');sidebarToggle.type='button';sidebarToggle.setAttribute('aria-label','Collapse profile sidebar');sidebarToggle.setAttribute('aria-expanded','true');nav.id=`af-sidebar-${crypto.randomUUID()}`;sidebarToggle.setAttribute('aria-controls',nav.id);
+    const sidebarIcon=doc.createElementNS('http://www.w3.org/2000/svg','svg');sidebarIcon.setAttribute('viewBox','0 0 24 24');sidebarIcon.setAttribute('fill','none');sidebarIcon.setAttribute('stroke','currentColor');sidebarIcon.setAttribute('stroke-width','1.8');sidebarIcon.setAttribute('aria-hidden','true');
+    const outline=doc.createElementNS(sidebarIcon.namespaceURI,'rect');for(const [key,value]of Object.entries({x:3,y:4,width:18,height:16,rx:2}))outline.setAttribute(key,value);const divider=doc.createElementNS(sidebarIcon.namespaceURI,'path');divider.setAttribute('d','M9 4v16');sidebarIcon.append(outline,divider);sidebarToggle.append(sidebarIcon);header.prepend(sidebarToggle);
+    sidebarToggle.addEventListener('click',()=>{nav.hidden=!nav.hidden;sidebarToggle.setAttribute('aria-expanded',String(!nav.hidden));sidebarToggle.setAttribute('aria-label',nav.hidden?'Expand profile sidebar':'Collapse profile sidebar');});
+    root.prepend(header);
+  }
   const reviewBanner=make('div','af-review-banner');reviewBanner.hidden=true;layout.before(reviewBanner);
   const previewKey=`preview/profile-resume-${crypto.randomUUID()}.pdf`;
+  const reviewStep=()=>pendingResume?resumeReviewPath.indexOf(active):-1;
+  function nextReviewSection(){
+    const step=reviewStep();
+    return step>=0?resumeReviewPath[step+1]:undefined;
+  }
+  backButton.addEventListener('click',()=>{
+    const previous=resumeReviewPath[reviewStep()-1];
+    if(previous&&!busy)openSection(previous);
+  });
   function updateStatus(){
-    saveButton.disabled=busy||!profile;saveButton.textContent=busy?busyLabel:original?'Save profile':'Create profile';root.setAttribute('aria-busy',String(busy));
+    const step=reviewStep(),previous=resumeReviewPath[step-1],next=nextReviewSection();
+    backButton.hidden=!previous;backButton.disabled=busy||!previous;
+    if(previous)backButton.setAttribute('aria-label',`Back to ${profileSections.get(previous)}`);
+    submitButton.disabled=busy||!profile;
+    submitButton.textContent=busy?busyLabel:next?'Next':original?'Save profile':'Create profile';
+    if(next&&!busy)submitButton.setAttribute('aria-label',`Next, ${profileSections.get(next)}`);
+    else submitButton.removeAttribute('aria-label');
+    root.setAttribute('aria-busy',String(busy));
     for(const control of content.querySelectorAll('button,input,textarea,select'))control.disabled=busy;
     const uploadButton=content.querySelector('.af-upload-drop');
     if(uploadButton){uploadButton.querySelector('strong').textContent=busy?busyLabel:profile?.resumeData.resumeBase64||profile?.resumeData.cvJsonRaw||profile?.resumeData.cv?'Drop a new resume to replace it':'Drop your resume here';uploadButton.querySelector('.af-upload-description').textContent=busy?message.textContent:'or click to choose a file';uploadButton.disabled=busy||!preview;}
     for(const button of nav.children)button.disabled=busy;
-    for(const button of nav.children){const label=sections.find(([id])=>id===button.dataset.section)?.[1];button.textContent=label;if(changed.includes(button.dataset.section)){const dot=make('span','af-changed-dot');dot.title='Updated from resume';dot.setAttribute('aria-label','Updated from resume');button.append(dot);}}
+    for(const button of nav.children){button.textContent=profileSections.get(button.dataset.section);if(changed.includes(button.dataset.section)){const dot=make('span','af-changed-dot');dot.title='Updated from resume';dot.setAttribute('aria-label','Updated from resume');button.append(dot);}}
     reviewBanner.hidden=!pendingResume;
-    if(pendingResume){reviewBanner.replaceChildren(make('strong',null,'Resume processed · Review Changes'),make('span',null,'Check the highlighted sections, then save your changes.'));
+    if(pendingResume){reviewBanner.replaceChildren(make('strong',null,pendingResume.attachOnly?'Resume ready to attach':'Resume review'));
+      if(step>0)reviewBanner.append(make('span',null,`Step ${step} of ${resumeReviewPath.length-1}`));
       const discard=make('button','af-link','Discard upload');discard.type='button';discard.disabled=busy;discard.addEventListener('click',()=>{profile=pendingResume.previous;original=pendingResume.original;revision=pendingResume.revision;pendingResume=null;changed=[];previewUrl=null;message.textContent='Upload discarded. Your saved profile is unchanged.';updateStatus();renderSection();});reviewBanner.append(discard);}
   }
   function showProcess(label,description){busyLabel=label;message.textContent=description;updateStatus();}
-  async function upload(file){
-    if(busy||!profile||!file||!preview)return;busy=true;showProcess('Reading resume…','Reading and checking your resume file…');
+  async function upload(file,{attachOnly=false}={}){
+    if(busy||!profile||!file||!preview)return;
+    busy=true;failedResumeFile=null;showProcess('Reading resume…','Reading and checking your resume file…');
     const previous=structuredClone(profile),previousOriginal=original,previousRevision=revision;
+    let uploaded=false;
     try{
-      const input=await resumeUploadPayload(file);if(disposed)return;showProcess('Processing resume…','Processing your resume. Waiting for the parsing result…');
-      const result=await preview({...input,profile:previous,expectedRevision:revision});if(disposed)return;
-      showProcess('Preparing profile…','Resume processed. Preparing your profile for review…');
+      const input=await resumeUploadPayload(file);if(disposed)return;
+      if(attachOnly)showProcess('Preparing attachment…','Preparing your resume file for review…');
+      else showProcess('Processing resume…','Processing your resume. Waiting for the parsing result…');
+      const result=await preview({...input,profile:previous,expectedRevision:revision,...(attachOnly?{attachOnly:true}:{})});if(disposed)return;
       const discardTarget=pendingResume?{previous:pendingResume.previous,original:pendingResume.original,revision:pendingResume.revision}:{previous,original:previousOriginal,revision:previousRevision};
       profile=normalizeProfile(result.profile);original=result.expectedProfile;revision=result.revision;changed=changedProfileSections(discardTarget.previous,profile);previewUrl=null;
-      pendingResume={...discardTarget,source:result.source,warnings:result.warnings||[]};
-      active='resume';message.textContent='Your resume is ready to review. Nothing is saved until you choose '+(original?'Save profile.':'Create profile.');
-    }catch(error){if(!disposed)message.textContent=error.message;}finally{busy=false;busyLabel='';if(!disposed){updateStatus();renderSection();}}
+      pendingResume={...discardTarget,source:result.source,warnings:result.warnings||[],attachOnly};
+      uploaded=true;message.textContent='Your resume is ready to review.';
+    }catch(error){
+      if(!disposed){
+        if(error.code==='RESUME_PARSER_UNAVAILABLE')failedResumeFile=file;
+        message.textContent=error.message;
+      }
+    }finally{
+      busy=false;busyLabel='';
+      if(!disposed){
+        if(uploaded&&active!=='personal'){
+          openSection('personal');
+          if(paged)updateStatus();
+        }else{
+          renderSection();
+          updateStatus();
+        }
+      }
+    }
   }
   function resumeSection(){
     const resume=profile.resumeData,hasResume=!!(resume?.resumeBase64||resume?.cvJsonRaw||resume?.cv);
     const file=make('input');file.type='file';file.accept='.pdf,.docx';file.hidden=true;file.setAttribute('aria-label','Upload or replace resume');file.disabled=busy;file.addEventListener('change',()=>{void upload(file.files?.[0]);file.value='';});
     const drop=make('button','af-upload-drop');drop.type='button';drop.disabled=busy||!preview;drop.append(make('span','af-upload-symbol','↑'),make('strong',null,busy?busyLabel:hasResume?'Drop a new resume to replace it':'Drop your resume here'),make('span','af-upload-description',busy?message.textContent:'or click to choose a file'),make('small',null,'PDF · up to 1 MB / DOCX · up to 6 MiB'));
     drop.addEventListener('click',()=>file.click());drop.addEventListener('dragover',event=>{event.preventDefault();drop.classList.add('af-dragover');});drop.addEventListener('dragleave',()=>drop.classList.remove('af-dragover'));drop.addEventListener('drop',event=>{event.preventDefault();drop.classList.remove('af-dragover');void upload(event.dataTransfer?.files?.[0]);});content.append(file,drop);
-    content.append(make('p','af-help',hasResume?'Replacing your resume updates this same profile. Review extracted details before saving.':'Upload a resume to build your profile, or enter your details in the sections on the left.'));
+    content.append(make('p','af-help',hasResume?'Replacing your resume updates this same profile. Review extracted details before saving.':'Upload a resume to build your profile, or enter your details in the other profile sections.'));
+    if(failedResumeFile){
+      const file=failedResumeFile,recovery=make('section','af-resume-file af-resume-recovery'),actions=make('div');
+      const retry=make('button','af-link','Retry parsing'),attach=make('button','af-link','Attach file only');
+      retry.type=attach.type='button';
+      retry.addEventListener('click',()=>void upload(file));
+      attach.addEventListener('click',()=>void upload(file,{attachOnly:true}));
+      actions.append(retry,attach);recovery.append(make('strong',null,file.name),actions);content.append(recovery);
+    }
     if(!hasResume)return;
     const card=make('section','af-resume-file'),text=make('div');text.append(make('strong',null,resume.fileName||'Current resume'),make('span',null,pendingResume?'Ready for review · not saved':'Current resume'));card.append(text);
     if(!styledPreview&&/\.pdf$/i.test(resume.fileName)){const show=make('button','af-link','Preview PDF');show.type='button';show.addEventListener('click',async()=>{show.disabled=true;try{
@@ -65,19 +120,14 @@ export function mountAutofillProfile(root,{read,save,preview,close=()=>{},mode='
       }).catch(error=>{if(!disposed&&version===previewRevision&&content.contains(area)){loading.textContent=error.message;loading.setAttribute('role','alert');}});
     }
     if(resume.cvJsonRaw){const box=make('details','af-extraction-notes'),heading=make('summary',null,'Resume Studio CV JSON'),json=make('textarea','af-cv-json'),copy=make('button','af-link','Copy CV JSON');json.value=resume.cvJsonRaw;json.readOnly=true;json.rows=12;json.setAttribute('aria-label','Extracted Resume Studio CV JSON');copy.type='button';copy.addEventListener('click',async()=>{try{await doc.defaultView.navigator.clipboard.writeText(json.value);copy.textContent='Copied';}catch{box.open=true;json.focus();json.select();message.textContent='Select and copy the CV JSON below.';}});box.append(heading,copy,json);content.append(box);}
-    if(pendingResume){const summary=make('section','af-review-summary');summary.append(make('h3',null,'Review extracted information'));
-      const counts=[['personal','Personal details',profile.nameData.firstName||profile.contactData.email?'Review details':'Add details'],['education','Education',profile.educationData.length+' '+(profile.educationData.length===1?'entry':'entries')],['experience','Work experience',profile.jobData.length+' '+(profile.jobData.length===1?'entry':'entries')],['skills','Skills',profile.skillsData.length+' skills']];
-      for(const [id,label,value]of counts){const button=make('button','af-review-item');button.type='button';button.append(make('strong',null,label),make('span',null,value));button.addEventListener('click',()=>{active=id;renderSection();});summary.append(button);}content.append(summary);
-      if(pendingResume.warnings.length){const notes=make('details','af-extraction-notes');notes.append(make('summary',null,'Extraction notes'));const list=make('ul');for(const warning of pendingResume.warnings)list.append(make('li',null,warning));notes.append(list);content.append(notes);}
-      const continueButton=make('button','af-primary','Review personal details');continueButton.type='button';continueButton.addEventListener('click',()=>{active='personal';renderSection();});content.append(continueButton);
-    }
   }
   function field(group,label,parent,key,options){
     const wrap=make('label','af-field'),caption=make('span',null,label),input=make(options?'select':'input');
     input.name=key;input.setAttribute('aria-label',label);
     if(options){for(const option of [['','Not provided'],...options.map(value=>Array.isArray(value)?value:[value,value])]){const node=make('option',null,option[1]);node.value=String(option[0]);input.append(node);}input.value=String(parent[key]??'');}
     else{input.type=/email/i.test(key)?'email':'text';input.value=parent[key]??'';}
-    input.addEventListener('change',()=>{parent[key]=options&&['eligibilityUS','sponsorship','disability','veteran','hispanicOrLatino'].includes(key)?input.value==='true'?true:input.value==='false'?false:input.value||undefined:input.value;});wrap.append(caption,input);group.append(wrap);return input;
+    const update=()=>{parent[key]=options&&['eligibilityUS','sponsorship','disability','veteran','hispanicOrLatino'].includes(key)?input.value==='true'?true:input.value==='false'?false:input.value||undefined:input.value;};
+    input.addEventListener('change',update);if(!options)input.addEventListener('input',update);wrap.append(caption,input);group.append(wrap);return input;
   }
   function textarea(group,label,value,update){const wrap=make('label','af-field af-wide'),input=make('textarea');input.rows=4;input.value=value;input.setAttribute('aria-label',label);input.addEventListener('input',()=>update(input.value));wrap.append(make('span',null,label),input);group.append(wrap);}
   function checkbox(group,label,parent,key){
@@ -97,8 +147,11 @@ export function mountAutofillProfile(root,{read,save,preview,close=()=>{},mode='
   }
   function renderSection(){
     addressFields?.dispose();addressFields=null;
-    content.replaceChildren(make('h2',null,sections.find(([id])=>id===active)[1]));for(const button of nav.children)button.setAttribute('aria-current',String(button.dataset.section===active));
-    if(!profile)return;
+    content.replaceChildren();
+    if(paged){nav.hidden=active!==null;content.hidden=active===null;}
+    else content.append(make('h2',null,profileSections.get(active)));
+    for(const button of nav.children)button.setAttribute('aria-current',String(button.dataset.section===active));
+    if(!profile||active===null)return;
     if(active==='resume'){resumeSection();return;}
     const grid=make('div','af-grid');content.append(grid);
     if(active==='personal'){
@@ -114,6 +167,11 @@ export function mountAutofillProfile(root,{read,save,preview,close=()=>{},mode='
       addressInputs.country=field(grid,'Country',profile.addressData,'country',profileValues.countries);
       addressFields=connectAddressFields({inputs:addressInputs,address:profile.addressData});
       for(const [label,key]of [['LinkedIn','linkedin'],['GitHub','github'],['Portfolio / website','personal']])field(grid,label,profile.websiteData,key);
+      if(pendingResume?.warnings.length){
+        const notes=make('details','af-extraction-notes'),list=make('ul');
+        for(const warning of pendingResume.warnings)list.append(make('li',null,warning));
+        notes.append(make('summary',null,'Extraction notes'),list);content.append(notes);
+      }
     }
     if(active==='education')listEditor('educationData','Education',{school:'',degree:'',fieldOfStudy:'',startDate:'',endDate:'',gpa:'',currentlyAttending:false},[['School','school'],['Degree','degree',profileValues.degrees],['Field of study','fieldOfStudy'],['Start date (YYYY-MM)','startDate'],['End date (YYYY-MM)','endDate'],['GPA','gpa']]);
     if(active==='experience')listEditor('jobData','Experience',{jobTitle:'',company:'',location:'',startDate:'',endDate:'',currentlyWorkHere:false,description:''},[['Job title','jobTitle'],['Company','company'],['Location','location'],['Start date (YYYY-MM)','startDate'],['End date (YYYY-MM)','endDate']]);
@@ -133,13 +191,24 @@ export function mountAutofillProfile(root,{read,save,preview,close=()=>{},mode='
     }
     content.scrollTop=0;
   }
-  for(const [id,label]of sections){const button=make('button',null,label);button.type='button';button.dataset.section=id;button.addEventListener('click',()=>{active=id;renderSection();});nav.append(button);}
-  content.addEventListener('submit',async event=>{event.preventDefault();if(busy||!profile)return;busy=true;showProcess('Saving profile…','Saving your reviewed profile and resume…');try{
+  function setSection(section){
+    active=section;
+    renderSection();
+    updateStatus();
+  }
+  const openSection=navigateSection||setSection;
+  for(const [id,label]of profileSections){const button=make('button',null,label);button.type='button';button.dataset.section=id;button.addEventListener('click',()=>openSection(id));nav.append(button);}
+  content.addEventListener('submit',async event=>{event.preventDefault();if(busy||!profile)return;
+    const next=nextReviewSection();
+    if(next){openSection(next);return;}
+    busy=true;showProcess('Saving profile…','Saving your reviewed profile and resume…');try{
     const result=await save({profile:normalizeProfile(profile),expectedProfile:original,importResume:!!pendingResume,mutationId:crypto.randomUUID()});if(disposed)return;original=structuredClone(result.candidate.profile);profile=structuredClone(original);revision=result.candidate.revision;pendingResume=null;changed=[];message.textContent='Profile saved. Your applications will use these details.';renderSection();
+    onSaved?.();
   }catch(error){if(!disposed)message.textContent=error.message;}finally{busy=false;busyLabel='';if(!disposed)updateStatus();}});
+  if(paged){message.textContent='Loading profile…';setSection(active);}
   const ready=read().then(result=>{if(disposed)return;original=result.candidate?.profile||null;revision=result.candidate?.revision??null;profile=normalizeProfile(original||emptyProfile());
     const projected=result.candidate?.document||profileToStudio(profile,'profile-editor');
     for(const [key,rows]of [['jobData',projected.companies],['educationData',projected.professionalProfile.education]])profile[key].forEach((row,index)=>{row.id||=rows[index]?.id;});
-    if(!original)active='resume';updateStatus();renderSection();if(mode!=='page')dismiss.focus();}).catch(error=>{if(!disposed){message.textContent=error.message;saveButton.disabled=true;}});
-  return {ready,upload,dispose(){disposed=true;addressFields?.dispose();}};
+    if(paged)message.textContent='';else if(!original)active='resume';updateStatus();renderSection();if(mode!=='page')dismiss?.focus();}).catch(error=>{if(!disposed){message.textContent=error.message;submitButton.disabled=true;}});
+  return {ready,upload,setSection,dispose(){disposed=true;failedResumeFile=null;addressFields?.dispose();}};
 }

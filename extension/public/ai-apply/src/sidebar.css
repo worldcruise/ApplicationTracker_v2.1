@@ -279,6 +279,10 @@ dialog::backdrop { background: #0a18165c; backdrop-filter: blur(2px); }
 .manual-job-form { display: grid; gap: 12px; }
 .manual-job-form .field { min-width: 0; }
 .manual-job-form textarea { min-height: 140px; resize: vertical; }
+.job-body .job-short-text, .manual-job-form .job-short-text { min-height: 56px; resize: vertical; }
+.captured-job-details { min-width: 0; grid-column: 1 / -1; }
+.captured-job-details summary { cursor: pointer; }
+.job-extra-fields { display: grid; gap: 10px; margin-top: 12px; }
 .manual-job-form .field-hint, .manual-job-form .documents-status { margin: 0; overflow-wrap: anywhere; }
 .manual-job-form .documents-status:empty { display: none; }
 #job-panel .job-body { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 16px; }

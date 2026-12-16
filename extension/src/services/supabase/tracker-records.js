@@ -1,4 +1,5 @@
 import { safeJobUrl } from '../../modules/job-capture/job-url.js';
+import { capturedJobDetails } from '../../modules/job-capture/job-posting-details.mjs';
 import { meetingSources } from '../../modules/interviews/dock-meetings-data.js';
 
 const pageSize = 200;
@@ -38,6 +39,7 @@ export async function readTrackerRecords(client, userId) {
       candidateId: row.candidate_id, candidateName: names.get(row.candidate_id) || '',
       company: row.company, role: row.role, salary: row.salary, status: row.status,
       url: safeJobUrl(row.url) || '', description: text(row.extra_data?.description), notes: row.notes,
+      ...capturedJobDetails(row.extra_data || {}),
       createdAt: row.created_at, updatedAt: row.updated_at, revision: row.revision, events: [],
     };
   }

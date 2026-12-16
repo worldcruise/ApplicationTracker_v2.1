@@ -8,12 +8,9 @@ with the inherited Resume Studio editor, document customization, and renderer.
 - `sidepanel.html` is Chrome's native dock. Its Dashboard uses markup generated
   from `extension/src/templates/dashboard.html`. Its Apply to Job shortcut opens
   the prepared-queue Details / Autofill / Review flow.
-- `options.html#/dashboard` uses its own original web Dashboard, chart, goal,
-  recent applications and capture workflow, isolated from the dock's code and CSS.
-- `options.html#/` retains SpeedyApply's search, list and Manage actions.
-- `#/settings/profile` opens the active profile. `#/settings/ai/prompt` and
-  `#/settings/ai/autofill` open the prompt and autofill settings.
-- `preview.html` is the Resume Studio web page. The shared header stays above
+- **Profile settings** opens the active profile in the side panel. Use the
+  settings section picker for prompts, autofill, and Supabase.
+- `preview.html` hosts the Resume Studio document editor. The toolbar sits above
   the document header and customization controls. **Input**, beside **Customize**,
   starts collapsed. Expanding it places the preview on the left 9/12 and the
   embedded `workspace.html` editor on the right 3/12. Narrow layouts stack the
@@ -21,17 +18,12 @@ with the inherited Resume Studio editor, document customization, and renderer.
   ownership and export coordination.
 - `offscreen.html` performs clipboard and PDF rendering operations.
 
-The reference dock's Quick Actions connect to existing pages. The web Dashboard
-has separate components and styles. Resume Studio opens
-or reuses its web page without opening a side panel. Job capture reads the source
-tab before opening the editor page. The editor's preview button focuses the
-adjacent preview; it cannot close its parent tab. Closing the independent native
-Dashboard does not close Resume Studio.
+Open a saved resume from a queued job to work on it in Resume Studio. The editor
+uses a tab in the current browser window. The editor's preview button focuses
+the adjacent preview.
 
-Internal web navigation uses the current browser tab. The worker validates the
-requesting options tab before opening Resume Studio there. Moving an existing
-preview or leaving Studio saves its draft and pending customization through a
-scoped runtime message; failure preserves the current page and shows an error.
+Use Chrome's extension toolbar to reach the tracker. The profile button in
+Resume Studio opens Profile settings in the side panel.
 
 Candidate and prompt selectors share one row above Job description. Candidate
 changes flush pending edits and restore that candidate's draft; prompt changes
@@ -59,14 +51,11 @@ contexts so preview export can call the editor and the editor can flush pending
 preview customization before export. The SpeedyApply listener yields these
 messages to the Studio listeners.
 
-General top-frame options pages receive capture and Studio navigation operations.
-Only the native Dashboard receives its scoped profile-list, profile-selection
-and `DOCK_RECORDS_*` operations. The dock queue can load a job into Studio and
-freeze a validated result, backing up the previous session draft before changing
-jobs. Captured input changes invalidate a ready queue resume; saved application
-snapshots remain historical. The web Dashboard reads its own saved-data model. The exact
-`#/settings/prompts` sender receives
-scoped current-profile and prompt operations; stale saves retain local edits.
+The native panel handles tracker records, profile settings, and prompt
+operations. The dock queue can load a job into Studio and freeze a validated
+result, backing up the previous session draft before changing jobs. Captured
+input changes invalidate a ready queue resume. Saved application snapshots
+preserve the submitted state, and revision checks protect pending edits.
 
 ## Data and themes
 

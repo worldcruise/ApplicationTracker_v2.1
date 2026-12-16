@@ -16,5 +16,6 @@ export function createAISettings(React:any){setReact(React);return AIApplySettin
 export function createKeywordSettings(React:any){setReact(React);return KeywordSettings;}
 export function createKeyboardSettings(React:any){setReact(React);return ShortcutSettings;}
 export function createSettingsNavigation(React:any,Link:any){setReact(React);return settingsNavigation(Link);}
+export { settingsSections } from './settings-navigation';
 export { buildPrompt } from './prompt-builder';
 export { templateIssue } from './prompt-composer';

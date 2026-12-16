@@ -33,6 +33,7 @@
         "tests/single-profile.test.mjs",
         "tests/profile-alignment.test.mjs",
         "tests/resume-import-profile.test.mjs",
+        "tests/resume-profile-workflow.test.mjs",
         "tests/profile-address.test.mjs"
       ]
     },
@@ -48,6 +49,7 @@
       "title": "Job capture, evidence and analysis",
       "tests": [
         "tests/job-capture-deferred-analysis.test.mjs",
+        "tests/job-detail-extraction.test.mjs",
         "tests/capture-hotkey.test.mjs",
         "tests/job-readiness.test.mjs"
       ]
@@ -177,6 +179,7 @@
       "studio/profile-resume-json.js",
       "studio/profile-resume-page.js",
       "studio/profile-resume-renderer.js",
+      "studio/profile-sections.js",
       "studio/profile-values.js",
       "studio/resume-import-client.js",
       "studio/resume-import-profile.js",
@@ -199,7 +202,6 @@
     "modules/job-capture": [
       "studio/capture-hotkey.js",
       "studio/job-url.js",
-      "ai-apply/src/job-analysis-settings.mjs",
       "ai-apply/src/job-apply-url.mjs",
       "ai-apply/src/job-capture-url.mjs",
       "ai-apply/src/job-cleanup.mjs",
@@ -209,6 +211,7 @@
       "ai-apply/src/job-page-access.mjs",
       "ai-apply/src/job-page-evidence.mjs",
       "ai-apply/src/job-page-highlighter.js",
+      "ai-apply/src/job-posting-details.mjs",
       "ai-apply/src/job-site-adapters.mjs",
       "ai-apply/src/keyword-matcher.js",
       "ai-apply/src/keyword-preferences.mjs",
@@ -250,7 +253,7 @@
       "studio/resume-layout.js",
       "studio/studio-header-controls.js",
       "studio/studio-header-preferences.js",
-      "studio/web-preview.js",
+      "studio/dock-preview.js",
       "ai-apply/src/experience-text.mjs",
       "ai-apply/src/resume-data.mjs",
       "ai-apply/src/resume-templates.mjs"
@@ -362,9 +365,7 @@
       "studio/initialize-local-app.js",
       "studio/native-panel-client.js",
       "studio/native-panel-service.js",
-      "studio/native-panel-visibility.js",
       "studio/navigation-flush.js",
-      "studio/prompt-settings-bridge.js",
       "studio/reference-dashboard-access.js",
       "studio/request-deadline.js",
       "studio/settings-access.js",

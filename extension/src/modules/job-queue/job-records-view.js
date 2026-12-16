@@ -1,6 +1,7 @@
 import {companyInitials,companyHue} from '../applications/record-presentation.js';
+import {isoRecordDate} from '../applications/record-dates.js';
 import { JOB_RECORDS_MARKUP, JOB_RECORD_ICONS } from '#runtime/studio/job-records-markup.js';
-import { safeJobUrl } from '../job-capture/job-url.js';
+import { cleanApplicationUrl, safeJobUrl } from '../job-capture/job-url.js';
 import { studioStorage } from '../../platform/chrome/storage.js';
 import {mountQueueResumeInput} from './queue-resume-input.js';
 import {withRequestDeadline} from '../../platform/chrome/request-deadline.js';
@@ -16,6 +17,7 @@ const statusIcons = { applied:'check-check', screen:'scan-text', interview:'vide
 export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard = () => {}, onApply, onResumeInput, privateStorage = studioStorage, directoryStore, requestTimeoutMs=10000, stateKeyPrefix="dock-records-ui:v1", cardsOnly=false, searchQueue=false } = {}) {
   host.innerHTML = JOB_RECORDS_MARKUP;
   const root = host.querySelector('#job-records-design'), doc = host.ownerDocument, $ = selector => root.querySelector(selector);
+  const nativePanel = doc.body?.classList.contains('native-panel');
   let alive = true, busy = false, version = 0, loaded = false, windowId, uiKey, pendingRefresh = false, persistTail = Promise.resolve(),resumeInput;
   let data = { candidate:null, applications:[], jobs:[] };
   const state = { tab:'applications', selected:null, mode:'description', editing:false, chat:false, adding:false, drafts:{}, deleted:null,query:'',layouts:{applications:'cards',queue:'cards'} };
@@ -30,6 +32,16 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
   const icon = name => { const holder = el('span'); holder.innerHTML = JOB_RECORD_ICONS[name] || JOB_RECORD_ICONS['circle-alert']; return holder.firstElementChild; };
   const current = () => [...data.applications,...data.jobs].find(item => item.id === state.selected);
   const format = value => { const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(undefined,{ month:'short',day:'numeric',hour:'numeric',minute:'2-digit' }).format(date) : 'Date unavailable'; };
+  const appliedDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  function renderRecordDate(time, record, showLabel = true) {
+    const queue = record.type === 'queue';
+    const timestamp = isoRecordDate(queue ? record.updatedAt : record.createdAt);
+    const date = timestamp ? (queue ? format(timestamp) : appliedDateFormat.format(Date.parse(timestamp))) : '—';
+    const label = queue ? 'Updated' : 'Applied at';
+    time.textContent = showLabel ? `${label} ${date}` : date;
+    if (timestamp) time.dateTime = timestamp;
+    else time.removeAttribute('datetime');
+  }
   function show(message = '', error = false, undo = false) {
     if (!alive) return;
     $('#jr-feedback-text').textContent = message; $('#jr-feedback').hidden = !message;
@@ -103,7 +115,7 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
         const edit=nodes.at(-1);edit.setAttribute('aria-pressed',String(state.editing));edit.setAttribute('aria-controls','jr-edit-form');
       }
     }
-    if (record.url) add(record.readOnly?'Open job listing':'Go to apply','apply','arrow-up-right');
+    if (record.url || record.applicationUrl) add(record.readOnly?'Open job listing':'Go to apply','apply','arrow-up-right');
     if (!queue&&record.conversationUrl) add('Open GPT conversation','chat','messages-square');
     if (queue&&!record.readOnly) add('Delete','delete','trash-2',true);
     return nodes;
@@ -115,16 +127,43 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
     list.classList.add('jr-card-list');
     if (!records.length) { const empty = el('div',null,'jr-empty'); empty.append(icon('inbox'),el('span',query?'No matching records. Try another company or role.':state.tab === 'queue' ? 'No jobs in this queue. Use Add manually to add a job.' :'No recorded applications yet.')); list.append(empty); }
     const tabular=!cardsOnly&&state.layouts?.[state.tab]==='list';let tableRows;
-    if(tabular&&records.length){const table=el('table',null,'jr-record-table'),heading=el('thead'),row=el('tr');table.setAttribute('aria-label',state.tab==='queue'?'Job queues':'Applications');for(const label of ['Company','Role','Salary','Status','Updated','JD','Resume','Cover letter','Actions']){const cell=el('th',label);cell.scope='col';row.append(cell);}heading.append(row);tableRows=el('tbody');table.append(heading,tableRows);list.append(table);}
+    if (tabular && records.length) {
+      const table = el('table', null, 'jr-record-table'), heading = el('thead'), row = el('tr');
+      const queue = state.tab === 'queue';
+      const dateColumns = queue ? ['Status', 'Updated'] : ['Applied at'];
+      table.setAttribute('aria-label', queue ? 'Job queues' : 'Applications');
+      for (const label of ['Company', 'Role', 'Salary', ...dateColumns, 'JD', 'Resume', 'Cover letter', 'Actions']) {
+        const cell = el('th', label);
+        cell.scope = 'col';
+        row.append(cell);
+      }
+      heading.append(row);
+      tableRows = el('tbody');
+      table.append(heading, tableRows);
+      list.append(table);
+    }
     for (const record of records) {
-      const queue=record.type==='queue',card = el('article',null,`jr-record jr-compact-record${queue?' jr-queue-record':' jr-application-record'}`); card.dataset.id = record.id; card.setAttribute('aria-label',`${record.company} · ${record.role} · ${labels[record.status] || record.status}`);
-      const head = el('div',null,'jr-record-head'), company = el('div',null,'jr-company'), stamp = el('div',null,'jr-stamp');
+      const queue=record.type==='queue',card = el('article',null,`jr-record jr-compact-record${queue?' jr-queue-record':' jr-application-record'}`);
+      card.dataset.id = record.id;
+      const recordLabel = `${record.company} · ${record.role}`;
+      card.setAttribute('aria-label', queue ? `${recordLabel} · ${labels[record.status] || record.status}` : recordLabel);
+      const head = el('div',null,'jr-record-head'), company = el('div',null,'jr-company');
       const logo=el('span',companyInitials(record.company),'company-logo');logo.style.setProperty('--company-hue',companyHue(record.company));company.append(logo,el('h3',record.company),el('p',record.role));
       head.classList.add('jr-card-main');head.setAttribute('role','button');head.tabIndex=0;head.dataset.command='details';head.dataset.record=record.id;head.setAttribute('aria-label',`View details for ${record.role} at ${record.company}`);
       company.append(el('p',record.salary||'Salary not listed','jr-card-salary'));
-      const time = el('time',`Updated ${format(record.updatedAt)}`,'jr-updated'); if (Number.isFinite(Date.parse(record.updatedAt))) time.dateTime = new Date(record.updatedAt).toISOString();
-      const status=el('div',null,'jr-queue-status');status.append(badge(record.status));
-      stamp.append(status,time);head.append(company,stamp); card.append(head);
+      const time = el('time', null, 'jr-updated');
+      renderRecordDate(time, record, !tabular);
+      const dateAtBottom = nativePanel && !queue;
+      const status = queue ? el('div', null, 'jr-queue-status') : null;
+      status?.append(badge(record.status));
+      head.append(company);
+      if (!tabular && !dateAtBottom) {
+        const stamp = el('div', null, 'jr-stamp');
+        if (status) stamp.append(status);
+        stamp.append(time);
+        head.append(stamp);
+      }
+      card.append(head);
       if (record.status === 'Failed') card.append(el('p',record.error || 'Resume preparation failed. Retry when ready.','jr-error'));
       if (state.drafts[record.id]) card.append(el('p','Unsaved edits kept in this dock','jr-unsaved'));
       const footer = el('div',null,'jr-record-actions');footer.setAttribute('role','group');footer.setAttribute('aria-label',`Actions for ${record.company}`);
@@ -142,15 +181,27 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
         const roleButton=button(record.role,'details','','jr-table-main',record),jd=button('JD','description','file-text','jr-button',record);
         const controls=el('div',null,'jr-record-actions');
         if(!record.readOnly)controls.append(update,footer.querySelector('[data-command="delete"]'));
-        time.textContent=format(record.updatedAt);
-        for(const item of [companyButton,roleButton,el('span',record.salary||'Salary not listed'),status,time,jd,record.readOnly?'—':resume,record.readOnly?'—':letter,controls]){const cell=el('td');cell.append(item);row.append(cell);}tableRows.append(row);
-      }else list.append(card);
+        for (const item of [companyButton, roleButton, el('span', record.salary || 'Salary not listed'),
+          ...(status ? [status] : []), time, jd, record.readOnly ? '—' : resume, record.readOnly ? '—' : letter, controls]) {
+          const cell = el('td');
+          cell.append(item);
+          row.append(cell);
+        }
+        tableRows.append(row);
+      } else {
+        if (dateAtBottom) card.append(time);
+        list.append(card);
+      }
     }
   }
-  function field(container, label, value) { const row = el('div',null,'jr-field'); row.append(el('span',label),el('span',value)); container.append(row); }
+  function field(container, label, value) {
+    const row = el('div',null,'jr-field');
+    row.append(el('span',label), typeof value==='string' ? el('span',value) : value);
+    container.append(row);
+  }
   function renderDescription(record) {
     const target=$('#jr-description-content');target.replaceChildren();$('#jr-description-kind').replaceChildren(icon('scan-text'),doc.createTextNode('Job description'));
-    const url=safeJobUrl(record.url);if(url){const link=el('a',undefined,'jr-source-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.append(icon('arrow-up-right'),doc.createTextNode('Open original listing'));target.append(link);}
+    const url=safeJobUrl(record.sourceUrl || record.url);if(url){const link=el('a',undefined,'jr-source-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.append(icon('arrow-up-right'),doc.createTextNode('Open original listing'));target.append(link);}
     target.append(el('div',record.description||'No job description is saved for this record.','jr-description-copy'));
   }
   function formFields(record) { return { salary:record.salary||'',notes:record.notes||'',...(record.type==='queue'?{cvJsonRaw:record.resume?.cvJsonRaw||'',coverLetterRaw:record.coverLetterRaw??record.resume?.coverLetterRaw??'',coverLetterEnabled:record.coverLetterEnabled??!!record.resume?.coverLetterEnabled}:{}),description:record.description || '',url:record.url || '',conversationUrl:record.conversationUrl || '',status:record.status }; }
@@ -168,13 +219,14 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
   const unsaved = el('p','Edits are kept when switching dock tabs. Save update to commit them.','jr-unsaved'); $('#jr-edit-form').append(unsaved);
   $('#jr-edit-form [data-command="cancel-edit"]').textContent = 'Discard edits';
   function renderDetail(record) {
+    const queue = record.type === 'queue';
     if(record.readOnly)state.editing=false;
-    $('#jr-back-label').textContent = record.type === 'queue' ? 'Job Queues' : 'Applications'; $('#jr-record-number').textContent = record.id.slice(0,16);
-    $('#jr-detail-company').textContent = record.company; $('#jr-detail-role').textContent = record.role; $('#jr-detail-updated').textContent = `Updated ${format(record.updatedAt)}`;
+    $('#jr-back-label').textContent = queue ? 'Job Queues' : 'Applications'; $('#jr-record-number').textContent = record.id.slice(0,16);
+    $('#jr-detail-company').textContent = record.company; $('#jr-detail-role').textContent = record.role;
+    renderRecordDate($('#jr-detail-updated'), record);
     if(!['description','details'].includes(state.mode))state.mode='description';
-    $('#jr-view-description').textContent=record.type==='queue'?'Job description':'Application';
-    const readyStatus=$('#jr-detail-status');readyStatus.hidden=true;readyStatus.replaceChildren(...record.status==='Ready'?[badge('Ready')]:[]);
-    if(Number.isFinite(Date.parse(record.updatedAt)))$('#jr-detail-updated').dateTime=new Date(record.updatedAt).toISOString();else $('#jr-detail-updated').removeAttribute('datetime');
+    $('#jr-view-description').textContent=queue?'Job description':'Application';
+    const readyStatus=$('#jr-detail-status');readyStatus.hidden=true;readyStatus.replaceChildren(...queue&&record.status==='Ready'?[badge('Ready')]:[]);
     for (const mode of ['description','details']) { const selected = state.mode === mode; $(`#jr-view-${mode}`).setAttribute('aria-selected',String(selected)); $(`#jr-view-${mode}`).tabIndex = selected ? 0 : -1; $(`#jr-${mode}-pane`).hidden = !selected; }
     $('#jr-detail-candidate').textContent = `Candidate: ${record.candidateName || data.candidate?.name || ''}`;
     $('#jr-read-view').hidden = true; $('#jr-edit-form').hidden = state.chat || record.readOnly;
@@ -182,8 +234,24 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
     $('#jr-edit-form .jr-detail-actions').hidden=record.type==='queue'||!state.editing;unsaved.hidden=!state.editing&&!state.drafts[record.id]; $('#jr-chat-panel').hidden = !state.chat;
     unsaved.textContent=state.editing?'Edits are kept when switching dock tabs. Save update to commit them.':'Unsaved edits are kept. Turn on Update record to continue editing or save them.';
     const templateName = record.resume?.documentTemplate.id.replace(/^rendercv-/,'').replace(/[-_]/g,' ').replace(/\b\w/g,value => value.toUpperCase());
-    const fields = $('#jr-record-fields'); fields.replaceChildren(); field(fields,'Record type',record.type === 'queue' ? 'Job Queue' : 'Application'); field(fields,'Status',labels[record.status]||record.status); field(fields,'Candidate',record.candidateName); field(fields,'Resume',record.resume ? `${templateName} · Version ${record.resume.version}` : 'No saved resume'); field(fields,'Created',format(record.createdAt));
-    if (record.type === 'queue'&&!record.readOnly) { field(fields,'Attempt',String(record.attempt || 0)); field(fields,'Workflow','Manual preparation in Resume Studio'); field(fields,'Prompt at capture',record.promptSnapshot?.title || 'Assigned prompt'); }
+    const fields = $('#jr-record-fields');
+    fields.replaceChildren();
+    field(fields, 'Record type', queue ? 'Job Queue' : 'Application');
+    if (queue) field(fields, 'Status', labels[record.status] || record.status);
+    const applicationUrl = cleanApplicationUrl(record.applicationUrl);
+    if (applicationUrl) {
+      const link=el('a','Open application','jr-source-link');
+      link.href=applicationUrl;link.target='_blank';link.rel='noopener noreferrer';
+      field(fields,'Application URL',link);
+    }
+    if (record.salary) field(fields,'Salary / Compensation',record.salary);
+    if (record.employmentType) field(fields,'Employment type',record.employmentType);
+    if (record.requiredExperience) field(fields,'Required experience',record.requiredExperience);
+    if (record.requiredSkills?.length) field(fields,'Required skills',record.requiredSkills.join(', '));
+    field(fields, 'Candidate', record.candidateName);
+    field(fields, 'Resume', record.resume ? `${templateName} · Version ${record.resume.version}` : 'No saved resume');
+    if (queue) field(fields, 'Created', format(record.createdAt));
+    if (queue && !record.readOnly) { field(fields,'Attempt',String(record.attempt || 0)); field(fields,'Workflow','Manual preparation in Resume Studio'); field(fields,'Prompt at capture',record.promptSnapshot?.title || 'Assigned prompt'); }
     $('#jr-record-note').textContent = record.notes || 'No notes yet.';    const actions=recordActions(record),edit=actions.find(node=>node.dataset.command==='edit');
     if(state.editing){edit.replaceChildren(icon('save'),doc.createTextNode('Save record'));edit.type='submit';edit.setAttribute('form','jr-edit-form');delete edit.dataset.command;edit.removeAttribute('aria-pressed');edit.classList.add('primary');}
     $('#jr-edit-slot').replaceChildren(...edit?[edit]:[]);
@@ -195,7 +263,7 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
     $('#jr-detail-actions').replaceChildren(...actions.filter(node=>node!==edit&&(record.type!=='queue'||['apply','delete'].includes(node.dataset.command))));
     const timeline = $('#jr-timeline'); timeline.replaceChildren();
     for (const event of record.events || []) { const item = el('div',null,'jr-timeline-item'), text = el('div'); text.append(el('p',event.label),el('time',format(event.at))); item.append(el('span',null,'jr-history-dot'),text); timeline.append(item); }
-    const queue = record.type === 'queue';salaryLabel.hidden=false;urlInput.required=queue; $('#jr-status-field').hidden = queue || !state.editing; $('#jr-queue-status-field').hidden = true; $('#jr-job-description-field').hidden = !queue; urlLabel.hidden = !queue; $('#jr-queue-status-text').textContent = record.status;
+    salaryLabel.hidden=false;urlInput.required=queue; $('#jr-status-field').hidden = queue || !state.editing; $('#jr-queue-status-field').hidden = true; $('#jr-job-description-field').hidden = !queue; urlLabel.hidden = !queue; $('#jr-queue-status-text').textContent = record.status;
     const select = $('#jr-status-select'); select.replaceChildren(); for (const status of ['applied','screen','interview','offer','rejected','archived']) { const option = el('option',labels[status]); option.value = status; select.append(option); }
     const draft = draftFor(record);salaryInput.value=draft.fields.salary??record.salary??''; $('#jr-resume-input').value=draft.fields.cvJsonRaw??record.resume?.cvJsonRaw??'';$('#jr-letter-input').value=draft.fields.coverLetterRaw??record.resume?.coverLetterRaw??'';$('#jr-letter-enabled').checked=!!draft.fields.coverLetterEnabled; $('#jr-job-description').value = draft.fields.description; urlInput.value = draft.fields.url; chatInput.value = draft.fields.conversationUrl; select.value = draft.fields.status;
     for(const selector of ['#jr-resume-input','#jr-letter-input','#jr-letter-enabled']){const control=$(selector);control.disabled=!queue||!state.editing;control.closest('label').hidden=!queue;}
@@ -282,7 +350,12 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
       await persist(); render(true); return;
     }
     if (name === 'cancel-edit') { delete state.drafts[record.id]; state.editing = false; await persist(); render(true); return; }
-    if (name === 'apply') { if(record.type==='queue'&&onApply&&!record.readOnly){await persist();await onApply(record.id);return;} if (!safeJobUrl(record.url)) throw Error('This record has no valid application URL.'); await browser.tabs.create({ url:record.url,active:true }); return; }
+    if (name === 'apply') {
+      if(record.type==='queue'&&onApply&&!record.readOnly){await persist();await onApply(record.id);return;}
+      const url=record.readOnly ? safeJobUrl(record.sourceUrl || record.url) : cleanApplicationUrl(record.applicationUrl) || safeJobUrl(record.url);
+      if (!url) throw Error('This record has no valid application URL.');
+      await browser.tabs.create({url,active:true});return;
+    }
     if(name==='open-resume'){
       if(record.type==='applications'){openSubmittedDocument(root,record,'resume');return;}
       await persist();updateLocalRecords(await request('DOCK_RECORDS_OPEN_RESUME',{id:record.id,type:record.type,expectedRevision:record.revision,windowId}));render(true);return;

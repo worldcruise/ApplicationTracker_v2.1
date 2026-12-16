@@ -53,5 +53,6 @@ test('profile editor reviews SpeedyApply fields and allows discard or save with 
   root.querySelector('.af-review-banner button').click();assert.equal(root.querySelector('[name=phoneNumber]').value,'5551234567');
   await editor.upload(new win.File(['%PDF-1.7 replacement'],'replacement.pdf'));root.querySelector('[data-section=education]').click();assert.equal(root.querySelector('[name=school]').value,'New School');assert.equal(root.querySelector('[name=degree]').value,"Master's");
   const attending=root.querySelector('[name=currentlyAttending]');assert.equal(attending.type,'checkbox');attending.click();root.querySelector('[data-section=experience]').click();root.querySelector('[name=currentlyWorkHere]').click();
+  root.querySelector('[data-section=skills]').click();
   root.querySelector('form').dispatchEvent(new win.Event('submit',{cancelable:true}));await new Promise(resolve=>setTimeout(resolve,0));assert.equal(saved.educationData[0].currentlyAttending,true);assert.equal(saved.jobData[0].currentlyWorkHere,true);assert.equal(saved.jobData[0].company,'New Employer');assert.equal(saved.contactData.phoneNumber,'0');editor.dispose();
 });

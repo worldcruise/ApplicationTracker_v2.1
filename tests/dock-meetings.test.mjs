@@ -17,10 +17,11 @@ function fixture(t){
   t.after(()=>page.happyDOM.abort());return{page,host,browser,samples,tabs,q:selector=>host.querySelector(selector)};
 }
 
-test('dock Meetings action and Today tile open the shared single column, with working details and Back',async t=>{
+test('the meetings view renders its shared column with working details and Back',async t=>{
   const f=fixture(t),dock=mountDockDashboard(f.host,{browser:f.browser});t.after(()=>dock.close());
-  f.q('[data-action="Meetings"].rd-action').click();
+  const opening=dock.showMeetings();
   assert.equal(f.q('.rd-main').hidden,true,'switch immediately without waiting for a request');
+  await opening;
   await until(()=>f.host.querySelectorAll('#dock-meetings .meeting-card').length===28);
   const nowId=initialMeetingFocus((await readDockMeetings(f.browser)).records);
   await until(()=>f.q('#dock-meetings').dataset.initialFocus===nowId);
@@ -54,10 +55,11 @@ test('dock Meetings action and Today tile open the shared single column, with wo
   assert.equal(f.q('.meeting-summary .meeting-result'),null,'A moved slot must not look like an upcoming or passed meeting');
   f.q('[data-meeting-action="dashboard"]').click();assert.equal(f.q('.rd-main').hidden,false);assert.equal(f.q('#dock-meetings').hidden,true);
   f.q('#dock-meetings').dataset.initialFocus='old-position';
-  const tile=f.q('button.rd-stat-meetings');assert.ok(tile);tile.click();assert.equal(f.q('#dock-meetings').hidden,false);assert.equal(f.host.querySelectorAll('#dock-meetings .meeting-card').length,28);
+  await dock.showMeetings(true);
+  assert.equal(f.q('#dock-meetings').hidden,false);assert.equal(f.host.querySelectorAll('#dock-meetings .meeting-card').length,28);
   await until(()=>!!f.q('#dock-meetings [data-attention-focus="true"]'));
   assert.equal(f.q('#dock-meetings [data-attention-focus="true"]').dataset.meetingAlert,'true');
-  f.q('[data-meeting-action="calendar"]').click();await until(()=>f.tabs.length===1);assert.equal(f.tabs[0].url,'chrome-extension://test/options.html#/meetings');
+  assert.equal(f.tabs.length,0);
 });
 
 test('meetings load failures never trap navigation, expose Retry, and ignore results after leaving',async t=>{

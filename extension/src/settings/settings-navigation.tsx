@@ -2,7 +2,7 @@ import {createElement} from './react-host';
 
 export const settingsSections = [
   {label:'Profile',path:'/settings/profile',icon:'profile'},
-  {label:'AI settings',path:'/settings/ai/resume-generation',icon:'sparkles',children:[
+  {label:'AI settings',path:'/settings/ai',icon:'sparkles',children:[
     {label:'Resume Generation',path:'/settings/ai/resume-generation'},
     {label:'Autofill',path:'/settings/ai/autofill'},
     {label:'Candidate Form',path:'/settings/ai/candidate'},

@@ -42,7 +42,16 @@ export function mountDockDashboard(host,{browser=globalThis.chrome,privateStorag
     apply ||= mountAIApply(applyHost,{browser,onDashboard:dashboard,access:applyAccess});
     showView('apply');await apply.show(jobId,options);
   }
-  const unmount=mountReferenceDashboard(root,browser,{onApplications:showApplications,onApply:()=>showApply(),onMeetings:showMeetings,privateStorage});
-  const ready=(async()=>{const request=viewRequest,saved=await navigation.ready;if(!alive||request!==viewRequest)return;const view=initialView||saved.view;if(view==='apply')await showApply(undefined,{restore:true});else if(view==='applications'||view==='queue')await showApplications(view,undefined,{restore:true});else if(view==='meetings')await showMeetings(false,{restore:true});})();
-  return {root,ready,showApply,showApplications,showMeetings,async editResume(id){await showApply(id,{panel:'results'});},close(){alive=false;viewRequest++;records?.close();apply?.close();meetings?.close();unmount();}};
+  const unmount=mountReferenceDashboard(root,browser,{onDashboard:dashboard,onApplications:showApplications,onApply:()=>showApply(),privateStorage});
+  const ready = (async () => {
+    const request = viewRequest;
+    const saved = await navigation.ready;
+    if (!alive || request !== viewRequest) return;
+    const view = initialView || saved.view;
+    if (view === 'apply') await showApply(undefined, { restore: true });
+    else if (view === 'applications' || view === 'queue') await showApplications(view, undefined, { restore: true });
+    else if (initialView === 'meetings') await showMeetings(false, { restore: true });
+    else if (view === 'meetings') dashboard();
+  })();
+  return {root,ready,showDashboard:dashboard,showApply,showApplications,showMeetings,async editResume(id){await showApply(id,{panel:'results'});},close(){alive=false;viewRequest++;records?.close();apply?.close();meetings?.close();unmount();}};
 }

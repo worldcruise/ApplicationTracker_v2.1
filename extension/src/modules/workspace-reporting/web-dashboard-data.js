@@ -35,13 +35,17 @@ export function currentWebTab(tabs) {
   const eligible = tabs.filter(tab => { try { return Number.isSafeInteger(tab.id) && ['http:', 'https:'].includes(new URL(tab.url).protocol); } catch { return false; } });
   return eligible.find(tab => tab.active) || eligible.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] || null;
 }
+export function normalizeDailyGoal(value) {
+  const goal = Number(value);
+  return Number.isSafeInteger(goal) && goal >= 1 && goal <= 999 ? goal : null;
+}
 export async function readDashboard(browser = globalThis.chrome) {
   const saved = await browser.storage.local.get(['appliedList', 'dailyGoal']);
-  const goal = Number(saved.dailyGoal);
-  return { records: applicationHistory(saved.appliedList), goal: Number.isSafeInteger(goal) && goal > 0 && goal <= 999 ? goal : null };
+  return { records: applicationHistory(saved.appliedList), goal: normalizeDailyGoal(saved.dailyGoal) };
 }
 export async function saveDailyGoal(value, browser = globalThis.chrome) {
-  const goal = Number(value); if (!Number.isSafeInteger(goal) || goal < 1 || goal > 999) throw new Error('Enter a whole-number goal from 1 to 999.');
+  const goal = normalizeDailyGoal(value);
+  if (goal === null) throw new Error('Enter a whole-number goal from 1 to 999.');
   await browser.storage.local.set({ dailyGoal: goal }); return goal;
 }
 export async function captureDashboardJob(tab, browser = globalThis.chrome) {

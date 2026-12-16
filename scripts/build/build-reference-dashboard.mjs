@@ -23,9 +23,8 @@ export async function buildReferenceDashboard(runtimeRoot) {
       const icon = icons[name.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join('')];
       if (!icon) throw new Error(`Missing reference icon: ${name}`);
       return svg(icon, name);
-    }).replace('>Application Tracker</span>', '>Application Tracker v2.2</span>')
-    .replaceAll('Schedule Meeting', 'Meetings');
-  markup=markup.replace(/<div class="rd-brand">([\s\S]*?)<\/div>/,'<button type="button" class="rd-brand" data-action="Web Dashboard" aria-label="Open Dashboard" title="Open Dashboard">$1</button>');
+    }).replace('>Application Tracker</span>', '>Application Tracker v2.2</span>');
+  markup=markup.replace(/<div class="rd-brand">([\s\S]*?)<\/div>/,'<button type="button" class="rd-brand" data-action="Dashboard" aria-label="Open Dashboard" title="Open Dashboard">$1</button>');
   const appLogo='<img alt="" width="32" height="32">';
   markup=markup.replace(/(<span class="rd-logo">)[\s\S]*?(<\/span>)/,`$1${appLogo}$2`);
   markup=markup.replace(/(<div class="rd-stats">)\s*(<div class="rd-stat rd-stat-resume">[\s\S]*?<\/div>)\s*(<div class="rd-stat rd-stat-applications">[\s\S]*?<\/div>)/,'$1$3$2')
@@ -56,7 +55,7 @@ export async function buildReferenceDashboard(runtimeRoot) {
     if(start<0||!value)throw Error(`The shared dock color changed: ${selector}`);
     return value;
   };
-  const sharedTokens={soft:background('.rd-refresh'),'accent-soft':background('.rd-stat-resume'),'good-soft':background('.rd-stat-applications'),'warn-soft':background('.rd-stat-meetings')};
+  const sharedTokens={soft:background('.rd-refresh'),'accent-soft':background('.rd-stat-resume'),'good-soft':background('.rd-stat-applications')};
   const sharedStyles=`#at-reference-dock { ${Object.entries(sharedTokens).map(([name,value])=>`--rd-${name}:${value};`).join(' ')} }\nhtml[data-theme="light"] #at-reference-dock { ${Object.entries(sharedTokens).map(([name,value])=>`--rd-${name}:${palette[value]||value};`).join(' ')} }`;
   const extra = `\n:root { --reference-dashboard-bg: #f7f7fa; }\n:root[data-theme="dark"] { --reference-dashboard-bg: #121213; }\nbody.reference-dashboard { margin: 0; background: var(--reference-dashboard-bg); }\n#at-reference-dock .rd-empty { margin: 0; padding: 18px 11px; font-size: 12px; color: var(--rd-muted); text-align: center; }\nhtml[data-theme] #at-reference-dock .rd-header { height:auto; min-height:53px; flex-wrap:wrap; }\nhtml[data-theme] #at-reference-dock .rd-person { max-width:100%; }\n#at-reference-dock button.rd-brand { padding:0; border:0; background:transparent; color:inherit; text-align:left; font:inherit; border-radius:7px; }\n#at-reference-dock button.rd-brand:focus-visible { outline:2px solid var(--rd-purple); outline-offset:4px; }\n#at-reference-dock button { cursor: pointer; }\n#at-reference-dock button:disabled { cursor: wait; opacity: .6; }\n`;
   await writeChanged(path.join(runtimeRoot, 'dashboard.css'), `/* Original reference styles; local light palette follows. */\n${styles[1]}\n${light}\n${sharedStyles}\n${extra}`);

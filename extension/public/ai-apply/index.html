@@ -24,7 +24,7 @@
     <section id="studio-view" class="workspace-view studio-view" role="region" aria-label="Application tracker">
       <div class="studio-navigation dock-header"><div class="studio-tabs" role="tablist" aria-label="Application workspace"><button id="apply-tab" type="button" role="tab" aria-selected="true" aria-controls="apply-panel"><i data-icon="external"></i>Apply to jobs</button><button id="results-tab" type="button" role="tab" aria-selected="false" aria-controls="results-panel" tabindex="-1"><i data-icon="queue"></i>Queue<span id="review-count" class="count">0</span></button><button id="job-tab" class="add-job-tab" type="button" role="tab" aria-selected="false" aria-controls="job-panel" tabindex="-1" aria-label="Add a job" title="Add a job manually"><i data-icon="plus"></i></button></div><button id="studio-dock-toggle" class="studio-dock-toggle" type="button" aria-expanded="true" aria-controls="studio-content" aria-label="Collapse job workspace" title="Collapse job workspace"><i data-icon="chevron-up"></i><span class="preview-label sr-only">Saved jobs</span></button></div>
       <button id="capture-current-job" class="capture-current-job" type="button" hidden disabled title="Read this page and save the job"><i data-icon="sparkles"></i><span id="capture-current-job-label">Add This Job in One Click</span></button>
-      <div id="job-capture-progress" class="job-capture-progress" aria-label="AI job cleanup" hidden></div>
+      <div id="job-capture-progress" class="job-capture-progress" aria-label="Captured jobs to review" hidden></div>
       <div id="studio-content" class="studio-content">
       <div id="studio-scroll" class="studio-scroll">
         <section id="job-panel" role="tabpanel" aria-labelledby="job-tab" hidden>
@@ -40,6 +40,16 @@
             <div class="job-body">
               <div class="job-identity"><label class="field" for="job-company"><span>Company</span><input id="job-company" class="input" type="text" placeholder="Company name" autocomplete="off"></label><label class="field" for="job-title"><span>Job title</span><input id="job-title" class="input" type="text" placeholder="Job title" autocomplete="off"></label><label class="field" for="job-url"><span>Job URL</span><input id="job-url" class="input" type="url" inputmode="url" placeholder="https://…" autocomplete="off" spellcheck="false"></label></div>
               <label class="field job-description-field" for="job-description"><span>Job Description</span><textarea id="job-description" class="input" rows="5" aria-label="Job Description" placeholder="Paste a job description here…"></textarea></label>
+              <details id="captured-job-details" class="captured-job-details">
+                <summary>Job details</summary>
+                <div class="job-extra-fields">
+                  <label class="field" for="job-application-url"><span>Application URL</span><input id="job-application-url" class="input" type="url" inputmode="url" spellcheck="false"></label>
+                  <label class="field" for="job-salary"><span>Salary / Compensation</span><input id="job-salary" class="input" type="text" maxlength="200"></label>
+                  <label class="field" for="job-employment-type"><span>Employment type</span><input id="job-employment-type" class="input" type="text" maxlength="100"></label>
+                  <label class="field" for="job-required-experience"><span>Required experience</span><textarea id="job-required-experience" class="input job-short-text" rows="2" maxlength="1500"></textarea></label>
+                  <label class="field" for="job-required-skills"><span>Required skills</span><textarea id="job-required-skills" class="input job-short-text" rows="3" maxlength="5800" placeholder="One skill per line"></textarea></label>
+                </div>
+              </details>
             </div>
           </div>
           <label class="duplicate-check" title="Check this candidate’s queued jobs and saved results before adding"><input id="check-existing-jobs" type="checkbox" checked disabled>Check existing company or URL</label>
@@ -137,8 +147,12 @@
       <p id="manual-job-reason" class="field-hint"></p>
       <label class="field" for="manual-job-company"><span>Company</span><input id="manual-job-company" class="input" type="text" maxlength="180" autocomplete="organization" placeholder="Company name"></label>
       <label class="field" for="manual-job-role"><span>Job title</span><input id="manual-job-role" class="input" type="text" maxlength="220" autocomplete="off" placeholder="Job title from the listing"></label>
-      <label class="field" for="manual-job-salary"><span>Salary <span class="muted">(optional)</span></span><input id="manual-job-salary" class="input" type="text" maxlength="250" autocomplete="off" placeholder="For example, USD 90,000–120,000 per year"></label>
+      <label class="field" for="manual-job-salary"><span>Salary / Compensation</span><input id="manual-job-salary" class="input" type="text" maxlength="200" autocomplete="off" placeholder="USD 90,000–120,000 per year"></label>
       <label class="field" for="manual-job-url"><span>Job URL</span><input id="manual-job-url" class="input" type="url" required inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…"></label>
+      <label class="field" for="manual-job-applicationUrl"><span>Application URL</span><input id="manual-job-applicationUrl" class="input" type="url" inputmode="url" spellcheck="false"></label>
+      <label class="field" for="manual-job-employmentType"><span>Employment type</span><input id="manual-job-employmentType" class="input" type="text" maxlength="100"></label>
+      <label class="field" for="manual-job-requiredExperience"><span>Required experience</span><textarea id="manual-job-requiredExperience" class="input job-short-text" rows="2" maxlength="1500"></textarea></label>
+      <label class="field" for="manual-job-requiredSkills"><span>Required skills</span><textarea id="manual-job-requiredSkills" class="input job-short-text" rows="3" maxlength="5800" placeholder="One skill per line"></textarea></label>
       <label class="field" for="manual-job-description"><span>Job description</span><textarea id="manual-job-description" class="input" required rows="7" maxlength="100000" placeholder="Paste the job description here…"></textarea></label>
       <p id="manual-job-status" class="documents-status" role="status" aria-live="polite"></p>
       <div class="document-actions"><button class="button" type="button" data-close-dialog>Cancel</button><button id="manual-job-save" class="button primary" type="submit"><i data-icon="plus"></i>Add to queue</button></div>

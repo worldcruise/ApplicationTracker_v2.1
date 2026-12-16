@@ -36,14 +36,18 @@
     #at-reference-dock .rd-refresh{height:28px;width:28px;display:grid;place-items:center;background:#1c1b1e;border:1px solid #302d33;border-radius:8px;flex-shrink:0}
     #at-reference-dock .rd-refresh svg{width:15px;height:15px;color:var(--rd-muted)}
     #at-reference-dock .rd-section-title{margin:0 0 8px;font-size:12px;color:var(--rd-muted);font-weight:500}
-    #at-reference-dock .rd-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
+    #at-reference-dock .rd-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:18px}
     #at-reference-dock .rd-stat{border:1px solid #34303f;border-radius:12px;min-height:109px;padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;text-align:center}
     #at-reference-dock .rd-stat svg{width:16px;height:16px;margin-bottom:7px}
     #at-reference-dock .rd-stat strong{font-size:20px;line-height:1.15;font-weight:500;font-variant-numeric:tabular-nums;margin-bottom:7px}
     #at-reference-dock .rd-stat-label{font-size:11px;line-height:1.35;color:#aca6b3;max-width:86px}
     #at-reference-dock .rd-stat-resume{background:#211c31;border-color:#342b48;color:var(--rd-purple)}
     #at-reference-dock .rd-stat-applications{background:#152d24;border-color:#284539;color:var(--rd-green)}
-    #at-reference-dock .rd-stat-meetings{background:#332217;border-color:#493326;color:var(--rd-orange)}
+    #at-reference-dock .rd-goal{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+    #at-reference-dock .rd-goal-count{color:var(--rd-muted);font-size:11px;font-variant-numeric:tabular-nums}
+    #at-reference-dock .rd-goal-progress{appearance:none;display:block;width:100%;height:6px;margin:0;border:0;border-radius:6px;overflow:hidden}
+    #at-reference-dock .rd-goal-progress::-webkit-progress-bar{background:var(--rd-line)}
+    #at-reference-dock .rd-goal-progress::-webkit-progress-value{border-radius:6px;background:var(--rd-green)}
     #at-reference-dock .rd-actions{display:grid;gap:8px;margin-bottom:18px}
     #at-reference-dock .rd-action{display:flex;align-items:center;gap:10px;width:100%;border:1px solid #3b2d53;border-radius:11px;min-height:42px;padding:10px 12px;text-align:left;background:#241d32}
     #at-reference-dock .rd-action>svg:first-child{height:20px;width:20px;flex-shrink:0}
@@ -57,8 +61,6 @@
     #at-reference-dock .rd-action-apply>svg:first-child{color:var(--rd-green)}
     #at-reference-dock .rd-action-applications{background:#192d34;border-color:#28434d}
     #at-reference-dock .rd-action-applications>svg:first-child{color:var(--rd-cyan)}
-    #at-reference-dock .rd-action-meeting{background:#332319;border-color:#4c3526}
-    #at-reference-dock .rd-action-meeting>svg:first-child{color:var(--rd-orange)}
     #at-reference-dock .rd-action:hover,#at-reference-dock .rd-action[aria-pressed=true]{filter:brightness(1.15)}
     #at-reference-dock .rd-recent{border:1px solid #343136;border-radius:12px;background:var(--rd-panel);overflow:clip;margin-bottom:13px}
     #at-reference-dock .rd-activity{width:100%;display:grid;grid-template-columns:16px minmax(0,1fr) 90px;align-items:center;gap:8px;padding:12px 11px;border:0;background:transparent;text-align:left;position:relative;min-height:53px}
@@ -87,14 +89,16 @@
       <div class="rd-stats">
         <div class="rd-stat rd-stat-resume"><i data-lucide="users-round" aria-hidden="true"></i><strong>0</strong><span class="rd-stat-label">Resume Prepared Today</span></div>
         <div class="rd-stat rd-stat-applications"><i data-lucide="file-text" aria-hidden="true"></i><strong>1</strong><span class="rd-stat-label">Applications<br>Today</span></div>
-        <div class="rd-stat rd-stat-meetings"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>0</strong><span class="rd-stat-label">Meetings</span></div>
+        <div id="rd-goal" class="rd-goal" hidden>
+          <progress id="rd-goal-progress" class="rd-goal-progress" aria-label="Application progress today"></progress>
+          <span id="rd-goal-count" class="rd-goal-count" aria-hidden="true"></span>
+        </div>
       </div>
       <h2 class="rd-section-title">Quick Actions</h2>
       <nav class="rd-actions" aria-label="Quick actions">
         <button type="button" class="rd-action rd-action-browse cursor-interaction" data-action="Browse Jobs" aria-pressed="false"><i data-lucide="briefcase-business" aria-hidden="true"></i><span class="rd-action-label">Browse Jobs</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
         <button type="button" class="rd-action rd-action-apply cursor-interaction" data-action="Apply to Job" aria-pressed="false"><i data-lucide="briefcase-business" aria-hidden="true"></i><span class="rd-action-label">Apply to Job</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
         <button type="button" class="rd-action rd-action-applications cursor-interaction" data-action="Applications" aria-pressed="false"><i data-lucide="notebook-tabs" aria-hidden="true"></i><span class="rd-action-label">Applications</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
-        <button type="button" class="rd-action rd-action-meeting cursor-interaction" data-action="Schedule Meeting" aria-pressed="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span class="rd-action-label">Schedule Meeting</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
       <button type="button" class="rd-action rd-action-profile cursor-interaction" data-action="Profile settings" aria-pressed="false"><i data-lucide="user-round-cog" aria-hidden="true"></i><span class="rd-action-label">Profile settings</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
         </nav>
       <h2 class="rd-section-title">Recent Activity</h2>

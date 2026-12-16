@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {meetingAlerts} from '#runtime/studio/meeting-alerts.js';
 import {readWorkspaceSummary,summarizeQueue} from '#runtime/studio/workspace-summary.js';
-import {isNativeDockSender,isWorkspaceRecordsSender} from '#runtime/studio/reference-dashboard-access.js';
+import {isNativeDockSender} from '#runtime/studio/reference-dashboard-access.js';
 import {dockFixture} from './helpers/dock-records-fixture.mjs';
 import {createMeetingSamples} from './fixtures/meeting-samples.mjs';
 
@@ -37,16 +37,13 @@ test('workspace summary agrees with application and queue service records and re
   assert.deepEqual(summarizeQueue([{status:'Ready'},{status:'Generating'},{status:'Failed'},{status:'Queued'}]),{total:4,ready:1,generating:1,failed:1,jobs:[{status:'Ready'},{status:'Generating'},{status:'Failed'},{status:'Queued'}]});
 });
 
-test('the shared records service accepts trusted web pages and rejects external pages and child frames',()=>{
+test('tracker requests require the browser-hosted side panel',()=>{
   const browser={runtime:{id:'test',getURL:path=>`chrome-extension://test/${path}`}};
-  const sender={id:'test',frameId:0,url:'chrome-extension://test/options.html#/?tab=queue'};
-  assert.equal(isWorkspaceRecordsSender(sender,browser),true);
-  assert.equal(isNativeDockSender(sender,browser),false);
-  assert.equal(isNativeDockSender({...sender,url:'chrome-extension://test/sidepanel.html'},browser),true);
+  const sender={id:'test',frameId:0,url:'chrome-extension://test/sidepanel.html#/?tab=queue'};
+  assert.equal(isNativeDockSender(sender,browser),true);
+  assert.equal(isNativeDockSender({...sender,tab:{id:1}},browser),false);
   assert.equal(isNativeDockSender({...sender,frameId:1},browser),false);
-  assert.equal(isNativeDockSender({...sender,url:'https://example.com/options.html'},browser),false);
+  assert.equal(isNativeDockSender({...sender,url:'https://example.com/sidepanel.html'},browser),false);
+  assert.equal(isNativeDockSender({...sender,url:'chrome-extension://test/options.html'},browser),false);
   assert.equal(isNativeDockSender({...sender,id:'another-extension'},browser),false);
-  assert.equal(isWorkspaceRecordsSender({...sender,frameId:1},browser),false);
-  assert.equal(isWorkspaceRecordsSender({...sender,url:'https://example.com/options.html'},browser),false);
-  assert.equal(isWorkspaceRecordsSender({...sender,id:'another-extension'},browser),false);
 });

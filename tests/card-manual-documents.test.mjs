@@ -20,8 +20,8 @@ test('card Copy uses current saved prompts without opening chat or starting a ge
   const events=event(),copied=[],browser={runtime:{sendMessage:async()=>({})},storage:{local:memoryStorage({'ai-manual-copy:v1':{manualPrompt:true,manualAnswer:true},'ai-writing-prompts:v1':{jdAnalysis:'CURRENT JD RULE',coverLetter:'CURRENT LETTER'}})},tabs:{onUpdated:events,onRemoved:events}};
   const service=createGenerationService({browser,jobs:{getJob:async()=>job},store:{change:()=>{throw Error('Must not start a run');}},readResumePrompt:async()=> 'CURRENT RESUME PROMPT',clipboard:async(operation,text)=>copied.push({operation,text})});t.after(()=>service.dispose());
   assert.deepEqual(await service.copyPrompt('job'),{copied:true});assert.equal(copied.length,1);assert.equal(copied[0].operation,'write');
-  assert.match(copied[0].text,/CURRENT JD RULE\n\nTask 2 \(Resume\)\nCURRENT RESUME PROMPT\n\nTask 3 \(Cover letter\)\nCURRENT LETTER/);
-  assert.doesNotMatch(copied[0].text,/"requestId":/);assert.equal(copied[0].text.includes('OLD RESUME PROMPT'),false);
+  assert.match(copied[0].text,/Task 2 \(Resume\)\nCURRENT RESUME PROMPT\n\nTask 3 \(Cover letter\)\nCURRENT LETTER/);
+  assert.doesNotMatch(copied[0].text,/CURRENT JD RULE|"requestId":|"job":|OLD RESUME PROMPT/);
   const failed=createGenerationService({browser,jobs:{getJob:async()=>job},readResumePrompt:async()=> 'PROMPT',clipboard:async()=>{throw Error('Clipboard unavailable');}});t.after(()=>failed.dispose());
   await assert.rejects(()=>failed.copyPrompt('job'),/Clipboard unavailable/);
 });

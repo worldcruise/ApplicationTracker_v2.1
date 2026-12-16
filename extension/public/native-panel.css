@@ -7,6 +7,9 @@ html[data-theme] .native-panel #at-reference-dock .rd-dock { display:flex; flex-
 .native-panel #at-reference-dock .rd-main { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
 .native-panel #at-reference-dock :is(.rd-main,.rd-header) { padding-left:var(--dock-gutter); padding-right:var(--dock-gutter); }
 .native-panel #at-reference-dock .dock-view-host { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto; }
+.native-panel #job-records-design[data-layout="cards"] :is(.jr-card-list,.jr-record-head) { grid-template-columns:minmax(0,1fr); }
+.native-panel #job-records-design[data-layout="cards"] .jr-stamp { justify-self:end; }
+.native-panel #job-records-design .jr-application-record > .jr-updated { display:block; max-width:none; margin-top:8px; text-align:right; }
 .native-panel #at-reference-dock .dock-ai-apply { height:100%; flex:1; min-height:0; }
 .native-panel #at-reference-dock #dock-meetings { flex:1; min-height:0; height:100%; }
 .native-panel .native-header-icon { display:grid; place-items:center; width:28px; height:28px; flex:none; padding:0; border:0; border-radius:6px; background:transparent; color:var(--rd-muted); }
@@ -16,3 +19,25 @@ html[data-theme] .native-panel #at-reference-dock .rd-avatar { background:transp
 .native-panel #at-reference-dock .rd-brand { flex:1; min-width:0; }
 .native-panel #at-reference-dock .rd-brand-name { overflow:hidden; text-overflow:ellipsis; }
 .native-panel [data-panel-error] { padding:12px; font-size:13px; color:var(--color-danger-ink); }
+.native-panel-settings { display:flex; flex-direction:column; height:100%; color:var(--color-ink); background:var(--color-canvas); }
+.native-panel-settings-header { padding:8px 12px; border-bottom:1px solid var(--color-line); background:var(--color-surface); }
+.native-panel-settings-header a { display:inline-flex; align-items:center; gap:8px; min-height:32px; color:var(--color-muted); font-size:13px; font-weight:600; text-decoration:none; }
+.native-panel-settings-header svg { width:16px; height:16px; }
+.native-panel-settings-header a:hover { color:var(--color-accent); }
+.native-panel-settings-body { flex:1; min-height:0; padding:12px; overflow:auto; overscroll-behavior:contain; }
+.native-panel-settings-body h1 { margin:0 0 12px; font-size:18px; }
+.native-panel-settings-body :is(h1,h2)[tabindex="-1"]:focus { outline:none; }
+.native-panel-settings-menu { display:grid; gap:6px; }
+.native-panel-settings :is(.native-panel-settings-menu a,.af-profile-paged .af-nav button) { display:flex; align-items:center; gap:8px; min-height:44px; padding:8px 12px; border:1px solid var(--color-line); border-radius:8px; background:var(--color-surface); color:var(--color-ink); font-size:13px; font-weight:500; text-align:left; text-decoration:none; white-space:normal; }
+.native-panel-settings :is(.native-panel-settings-menu a,.af-profile-paged .af-nav button)::after { content:''; width:7px; height:7px; margin-left:auto; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+.native-panel-settings :is(.native-panel-settings-menu a,.af-profile-paged .af-nav button):hover { border-color:var(--color-accent); color:var(--color-accent); }
+.native-panel-settings :is(a,button):focus-visible { outline:2px solid var(--color-accent); outline-offset:2px; }
+.native-panel-settings-body .prompt-settings { min-width:0; overflow-wrap:anywhere; }
+.native-panel-settings-body .prompt-picker-row { flex-wrap:wrap; }
+.native-panel-settings-body .profile-workspace { min-width:0; }
+.native-panel-settings .af-profile-paged { height:auto; min-height:0; border:0; border-radius:0; overflow:visible; background:transparent; }
+.native-panel-settings .af-profile-paged .af-layout { display:block; }
+.native-panel-settings .af-profile-paged .af-nav { display:grid; width:auto; gap:6px; padding:0; border:0; background:transparent; overflow:visible; }
+.native-panel-settings .af-profile-paged .af-content { padding:12px; border:1px solid var(--color-line); border-radius:8px; background:var(--color-surface); overflow:visible; }
+.native-panel-settings .af-profile-paged .af-review-banner { margin-bottom:12px; padding:8px 12px; border:1px solid var(--color-line); border-radius:8px; }
+.native-panel-settings .af-profile-paged .af-footer { position:sticky; bottom:0; margin-top:12px; padding:10px 0; background:var(--color-canvas); }

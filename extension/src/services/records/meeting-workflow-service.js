@@ -2,6 +2,7 @@ import {readDockMeetings,meetingSourceRows,MEETING_EVENTS_KEY} from '../../modul
 import {applyMeetingWorkflow,workflowVersion} from '../../modules/interviews/meeting-workflow-model.js';
 import {withRequestDeadline} from '../../platform/chrome/request-deadline.js';
 import {createApplicationRepository} from './application-repository.js';
+import {isNativeDockSender} from '../../platform/chrome/settings-access.js';
 
 const RECEIPTS='application-meeting-receipts:v1';
 export async function readMeetingWorkflow(browser=chrome){
@@ -41,10 +42,10 @@ export async function saveMeetingWorkflow(payload,browser=globalThis.chrome){
   if(!reply?.ok)throw Error(reply?.error?.message||'The meeting update could not be saved.');return reply.result;
 }
 export function configureMeetingWorkflow(browser=chrome, applicationRepository){
-  const service=createMeetingWorkflowService(browser,applicationRepository),base=browser.runtime.getURL('');
+  const service=createMeetingWorkflowService(browser,applicationRepository);
   browser.runtime.onMessage.addListener((message,sender,respond)=>{
     if(message?.type!=='meeting-workflow:request')return false;
-    if(sender.id!==browser.runtime.id||!['options.html','sidepanel.html'].some(page=>(sender.url||'').split(/[?#]/)[0]===base+page))return false;
+    if(!isNativeDockSender(sender,browser))return false;
     service.mutate(message.payload).then(result=>respond({ok:true,result}),error=>respond({ok:false,error:{message:error.message}}));return true;
   });return service;
 }

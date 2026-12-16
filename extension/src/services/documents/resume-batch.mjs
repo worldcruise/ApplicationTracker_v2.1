@@ -1,7 +1,7 @@
 import { createQueueStore } from '../../modules/job-queue/queue-store.mjs';
 import { runningPhases } from '../../modules/document-generation/generation-data.mjs';
 import { readDocumentDeliverySettings, readDocumentSettings, readResumeParallelTabs } from '../../modules/document-generation/document-settings.mjs';
-import { selectedDocumentSettings } from '../../modules/document-generation/generation-selection.mjs';
+import { newGenerationSettings } from '../../modules/document-generation/generation-selection.mjs';
 
 export const batchKey = 'resumeBatch:v1';
 export const batchActiveJobIds = state => state?.activeJobIds ?? (state?.currentJobId ? [state.currentJobId] : []);
@@ -138,7 +138,7 @@ export function createResumeBatch({ browser = chrome, jobs = createQueueStore(),
       const generated = new Set(runs.filter(documentRun).map(run => run.jobId));
       const eligible = rows.requests.filter(job => queued(job, candidateId) && !generated.has(job.id));
       if (!eligible.length) throw new Error('No queued jobs without an existing generation run.');
-      for (const job of eligible) selectedDocumentSettings(job, documentSettings);
+      for (const job of eligible) newGenerationSettings(job, documentSettings);
       const remaining = eligible.sort((a, b) => (a.sequence || 0) - (b.sequence || 0)).map(job => job.id);
       await save({active: true, candidateId, provider: selectedProvider, tabLimit: limits[selectedProvider], remaining,
         total: remaining.length, completed: 0, skipped: 0, failed: 0, activeJobIds: [], message: 'Starting queued resumes…'});

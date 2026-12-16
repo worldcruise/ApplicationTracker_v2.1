@@ -6,7 +6,6 @@ import {getDockMeetings,DOCK_MEETING_KEYS} from './dock-meetings-data.js';
 import {previousMeetingHistory,hasPreviousMeetings,previousMeetingLabel,applicationConversation,meetingIsPast,meetingRange,meetingLink} from './meeting-model.js';
 import {watchMeetingClock,meetingTimezoneLabel} from './meeting-timezone.js';
 import {observeMeetingInitialScroll} from './meeting-scroll.js';
-import {openDashboard} from '../../apps/navigation/dock.js';
 import {meetingAlerts} from './meeting-alerts.js';
 import {openMeetingWorkflow,updateWorkflowAttention} from './meeting-workflow-view.js';
 import {focusNextAttention,restoreAttentionHighlight} from './meeting-attention.js';
@@ -35,11 +34,11 @@ export function mountDockMeetings(host,{browser=globalThis.chrome,onDashboard,re
   const actionButton=(action,label,symbol)=>h('button',{type:'button',className:'dock-meetings-icon','data-meeting-action':action,'aria-label':label,title:label},icon(symbol));
   let alive=true,visible=false,revision=0,state={records:[],sourceRecords:[],timeZone:'UTC'},selectedId=null,tab='details',previousId=null,stopClock,stopScroll,now=Date.now(),scrollTop=0,loaded=false;
   const savedView=createDockState({browser,scope:'meetings'});
-  const back=actionButton('dashboard','Back to Dashboard','back'),currentButton=actionButton('now','Jump to now','now'),full=actionButton('calendar','Open full calendar','calendar'),refreshButton=actionButton('refresh','Refresh meetings','refresh');
+  const back=actionButton('dashboard','Back to Dashboard','back'),currentButton=actionButton('now','Jump to now','now'),refreshButton=actionButton('refresh','Refresh meetings','refresh');
   back.className='dock-meetings-back';back.append(h('span',null,'Dashboard'));
   const count=h('span',{className:'dock-meetings-count'}),zone=h('p',{className:'dock-meetings-zone'}),feedback=h('p',{className:'meeting-error',role:'status',hidden:true});
   const content=h('div',{className:'dock-meetings-content'});
-  const root=h('section',{id:'dock-meetings',className:'dock-meetings','aria-label':'Meetings'},h('header',{className:'dock-meetings-navigation'},h('div',{className:'dock-meetings-back-row'},back),h('div',{className:'dock-meetings-heading'},h('div',{className:'dock-meetings-title'},h('h2',null,'Meetings'),count),zone),currentButton,full,refreshButton),feedback,content);
+  const root=h('section',{id:'dock-meetings',className:'dock-meetings','aria-label':'Meetings'},h('header',{className:'dock-meetings-navigation'},h('div',{className:'dock-meetings-back-row'},back),h('div',{className:'dock-meetings-heading'},h('div',{className:'dock-meetings-title'},h('h2',null,'Meetings'),count),zone),currentButton,refreshButton),feedback,content);
   host.replaceChildren(root);
   function remember(){const list=content.querySelector('.meeting-extension-list');if(list)scrollTop=list.scrollTop;void savedView.patch({selectedId,tab,previousId,scrollTop}).catch(()=>{});}
   let scrollSave;
@@ -101,7 +100,6 @@ export function mountDockMeetings(host,{browser=globalThis.chrome,onDashboard,re
     else if(action==='list'){selectedId=null;render();remember();content.querySelector(`[data-meeting-id] .meeting-card-main`)?.focus({preventScroll:true});}
     else if(action==='refresh')void refresh(true);
     else if(action==='now')jumpToNow();
-    else if(action==='calendar')void openDashboard('/meetings',browser).catch(showError);
   }
   function setVisible(next){visible=next;stopClock?.();stopClock=null;stopScroll?.();stopScroll=null;if(next){stopClock=watchMeetingClock(value=>{now=value;if(loaded)render();},{window:win,cadence:30000});}else{revision++;root.removeAttribute('aria-busy');refreshButton.disabled=false;}}
   const changed=(changes,area)=>{if(visible&&area==='local'&&DOCK_MEETING_KEYS.some(key=>changes[key]))void refresh();};

@@ -27,8 +27,9 @@ test('salary templates use the exact six keys and upgrade saved examples without
   assert.equal(migrated.instruction,'My instruction');assert.equal(finalDocumentTemplateIssue(migrated.finalJson),null);
   assert.match(finalDocumentTemplateIssue(JSON.stringify(old)),/exactly min, max, currency, period, sourceText/);
   const prompt=generationPrompt(job,'run',{selectedModules:['job']},{finalJson:JSON.stringify(old)});
-  assert.match(prompt,/Keep salary exactly \{"min":0,"max":0,"currency":"USD","period":"year","sourceText":""\}/);
-  assert.doesNotMatch(prompt,/salary\.value|"salary":\s*\{\s*"value"/);
+  assert.match(prompt,/only these selected sections: resume/);
+  assert.match(prompt,/My saved example/);
+  assert.doesNotMatch(prompt,/Keep salary exactly|"salary":/);
 });
 
 test('numeric ranges map to tracker salary text while preserving the original structured data and quote',()=>{
@@ -66,7 +67,7 @@ for(const provider of ['chatgpt','deepseek'])test(`${provider} detects and valid
   const win=new Window({url:provider==='chatgpt'?'https://chatgpt.com/c/current':'https://chat.deepseek.com/a/chat/s/current'});t.after(()=>win.happyDOM.abort());
   win.HTMLElement.prototype.getClientRects=function(){return [{}];};
   const doc=win.document;doc.body.innerHTML='<section><div data-message-author-role="user" id="user"></div><div data-message-author-role="assistant"><pre><code id="reply"></code></pre></div></section><form><textarea></textarea><button data-testid="send-button">Send</button></form>';
-  const run={id:'run',jobId:'job',prompt:generationPrompt(job,'run',{selectedModules:['job']}),outputFormat:'combined-json',documentContractVersion:DOCUMENT_CONTRACT_VERSION,baseline:{users:0,answers:0},sendIntentAt:1};
+  const run={id:'run',jobId:'job',prompt:'Return the analyzed job and salary as JSON.\n\n'+job.input.job.description,selectedModules:['job'],outputFormat:'combined-json',documentContractVersion:DOCUMENT_CONTRACT_VERSION,baseline:{users:0,answers:0},sendIntentAt:1};
   doc.getElementById('user').textContent=run.prompt;doc.getElementById('reply').textContent=JSON.stringify({job:details(salary)});
   // Happy DOM drops a lone newline before a JSON opening brace. Model the
   // provider's pre-wrapped user text without changing production matching.

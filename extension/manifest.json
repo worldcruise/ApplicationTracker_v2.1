@@ -75,10 +75,6 @@
   },
   "manifest_version": 3,
   "name": "Application Tracker v2.2",
-  "options_ui": {
-    "open_in_tab": true,
-    "page": "options.html"
-  },
   "permissions": [
     "storage",
     "alarms",
@@ -97,7 +93,7 @@
   "side_panel": {
     "default_path": "sidepanel.html"
   },
-  "version": "2.2.0",
+  "version": "2.2.14",
   "web_accessible_resources": [
     {
       "resources": [
@@ -146,5 +142,5 @@
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; worker-src 'self'; base-uri 'none'; frame-src 'self' blob: https://chatgpt.com https://chat.deepseek.com;"
   },
-  "version_name": "2.2.0"
+  "version_name": "2.2.14"
 }

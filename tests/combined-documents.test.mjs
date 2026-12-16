@@ -24,7 +24,10 @@ function runStore(initial=[]){
 
 test('combined document prompts append the final JSON structure after the saved sections',()=>{
   const writing=normalizeWritingPrompts({resume:'CUSTOM JD RULE',coverLetter:'LETTER PROMPT',autofill:'UNRELATED'});
-  assert.equal(writing.jdAnalysis,'CUSTOM JD RULE');assert.match(generationPrompt(job,'internal-id',{includeCoverLetter:true},writing),/CUSTOM JD RULE\n\nTask 2 \(Resume\)\nRESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n[\s\S]*?==========\nfinal output\nFINAL JSON STRUCTURE/);
+  assert.equal(writing.jdAnalysis,'CUSTOM JD RULE');
+  const prompt=generationPrompt(job,'internal-id',{includeCoverLetter:true},writing);
+  assert.match(prompt,/Task 2 \(Resume\)\nRESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n[\s\S]*?==========\nfinal output\nFINAL JSON STRUCTURE/);
+  assert.doesNotMatch(prompt,/CUSTOM JD RULE|"job":/);
   assert.doesNotMatch(generationPrompt(job,'internal-id',{includeCoverLetter:false},writing),/LETTER PROMPT/);
   assert.equal(normalizeWritingPrompts({jdAnalysis:'NEW',resume:'OLD'}).jdAnalysis,'NEW');
   assert.match(normalizeWritingPrompts().jdAnalysis,/one JSON object/);
@@ -59,22 +62,35 @@ for(const provider of ['chatgpt','deepseek'])test(`${provider} captures only the
   reply=capture();assert.equal(Boolean(reply.user),false);assert.equal(reply.raw,'');
 });
 
-test('generation uses the selected resume prompt and collects the combined result through the owned chat',async t=>{
-  const store=runStore(),events=event(),tab={id:7,windowId:41,url:job.manualChatUrl,status:'complete'},completed=[];
-  const browser={runtime:{id:'test',sendMessage:async()=>({})},storage:{local:memoryStorage({[WORKFLOW_PROMPTS_KEY]:{jdAnalysis:'JD RULE',coverLetter:'LETTER PROMPT'}}),session:memoryStorage({})},windows:{update:async()=>({})},tabs:{onUpdated:events,onRemoved:events,query:async()=>[tab],get:async()=>tab,update:async(id,patch)=>Object.assign(tab,patch),sendMessage:async()=>({})},scripting:{executeScript:async()=>[{result:{ready:true,busy:false,url:tab.url}}]}};
+test('generation retires pending JD prompts and collects only documents through the owned chat',async t=>{
+  const store=runStore([
+    {id:'old-cleanup',jobId:job.id,kind:'job-cleanup',phase:'validating',raw:'Saved cleanup reply'},
+    {id:'old-prompt',jobId:job.id,kind:'documents',phase:'opening',selectedModules:['job','resume']},
+  ]),events=event(),tab={id:7,windowId:41,url:job.manualChatUrl,status:'complete'},completed=[];
+  const browser={runtime:{id:'test',sendMessage:async()=>({})},storage:{local:memoryStorage({documentSettings:{selectedModules:['job','resume','coverLetter']},[WORKFLOW_PROMPTS_KEY]:{jdAnalysis:'JD RULE',coverLetter:'LETTER PROMPT'}}),session:memoryStorage({})},windows:{update:async()=>({})},tabs:{onUpdated:events,onRemoved:events,query:async()=>[tab],get:async()=>tab,update:async(id,patch)=>Object.assign(tab,patch),sendMessage:async()=>({})},scripting:{executeScript:async()=>[{result:{ready:true,busy:false,url:tab.url}}]}};
   let selected=0;
-  const service=createGenerationService({browser,store,jobs:jobsStore(),readResumePrompt:async()=>{selected++;return 'SELECTED RESUME PROMPT';},onComplete:async run=>completed.push(run),uuid:()=> 'run'});t.after(()=>service.dispose());
-  await service.start(job.id,'chatgpt');assert.equal(selected,1);assert.match(store.state.runs[0].prompt,/JD RULE\n\nTask 2 \(Resume\)\nSELECTED RESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n[\s\S]*?==========\nfinal output\nFINAL JSON STRUCTURE/);assert.equal(store.state.runs[0].documentContractVersion,DOCUMENT_CONTRACT_VERSION);
-  assert.deepEqual(store.state.runs[0].selectedModules,['job','resume','coverLetter']);
+  const jobs=jobsStore();
+  const service=createGenerationService({browser,store,jobs,readResumePrompt:async()=>{selected++;return 'SELECTED RESUME PROMPT';},onComplete:async run=>completed.push(run),uuid:()=> 'run'});t.after(()=>service.dispose());
+  assert.deepEqual((await service.list()).map(run=>run.phase),['stopped','stopped']);
+  await service.start(job.id,'chatgpt');
+  const generated=await store.get('run');
+  assert.equal(selected,1);
+  assert.match(generated.prompt,/Task 2 \(Resume\)\nSELECTED RESUME PROMPT\n\nTask 3 \(Cover letter\)\nLETTER PROMPT\n\n[\s\S]*?==========\nfinal output\nFINAL JSON STRUCTURE/);
+  assert.doesNotMatch(generated.prompt,/JD RULE|Task 1 \(JD\)|"job":/);
+  assert.ok(generated.prompt.endsWith('Description:\n'+job.input.job.description));
+  assert.equal(generated.documentContractVersion,DOCUMENT_CONTRACT_VERSION);
+  assert.deepEqual(generated.selectedModules,['resume','coverLetter']);
   await browser.storage.local.set({documentSettings:{selectedModules:['coverLetter']}});
   const sender={id:'test',frameId:0,documentId:'doc',url:tab.url,tab:{id:7}};
   const attached=await service.attach('run','actor',sender);assert.equal(attached.outputFormat,'combined-json');
   await service.event('run','actor',{kind:'anchor',baseline:{users:0,answers:0},url:tab.url},sender);
   await service.event('run','actor',{kind:'authorize',baseline:{users:0,answers:0},url:tab.url},sender);
   await service.event('run','actor',{kind:'phase',phase:'submitted',url:tab.url},sender);
-  const currentDocument={job:{...document.job,salary:{min:0,max:0,currency:'USD',period:'year',sourceText:''}},resume:document.resume,coverLetter:document.coverLetter};
+  const currentDocument={resume:document.resume,coverLetter:document.coverLetter};
   await service.event('run','actor',{kind:'result',raw:'```json\n'+JSON.stringify(currentDocument)+'\n```',url:tab.url},sender);
-  assert.equal(store.state.runs[0].phase,'complete');assert.deepEqual(store.state.runs[0].result.document,currentDocument);assert.equal(completed.length,1);
+  const finished=await store.get('run');
+  assert.equal(finished.phase,'complete');assert.deepEqual(finished.result.document,currentDocument);assert.equal(completed.length,1);
+  assert.deepEqual((await jobs.getJob()).input.job,job.input.job);
 });
 
 test('the defined structure validates six resume fields, one cover letter, and no added metadata',()=>{
@@ -107,9 +123,9 @@ test('Prompt settings default to the requested four-field structure and preserve
   const writing=normalizeWritingPrompts({jdAnalysis:'MY RULE',coverLetter:'MY LETTER',finalJson:JSON.stringify(custom)});
   assert.equal(writing.jdAnalysis,'MY RULE');assert.equal(writing.coverLetter,'MY LETTER');
   const prompt=generationPrompt(job,'run',{includeCoverLetter:true},writing);
-  assert.equal(prompt.includes('SAVED_ID'),false);assert.ok(prompt.includes(JSON.stringify({job:custom.job,resume:custom.resume,coverLetter:custom.coverLetter},null,2)));
+  assert.equal(prompt.includes('SAVED_ID'),false);assert.ok(prompt.includes(JSON.stringify({resume:custom.resume,coverLetter:custom.coverLetter},null,2)));
   assert.equal(custom.requestId,'SAVED_ID');
-  assert.ok(generationPrompt(job,'run',{includeCoverLetter:false},writing).includes(JSON.stringify({job:custom.job,resume:custom.resume},null,2)));
+  assert.ok(generationPrompt(job,'run',{includeCoverLetter:false},writing).includes(JSON.stringify({resume:custom.resume},null,2)));
 });
 
 test('final job data accepts listed pay only with source evidence and keeps known values when unknown',()=>{

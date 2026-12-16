@@ -1,4 +1,5 @@
 import { safeJobUrl } from '../../modules/job-capture/job-url.js';
+import { capturedJobDetails } from '../../modules/job-capture/job-posting-details.mjs';
 import { flushStudioTab } from '../../platform/chrome/navigation-flush.js';
 import { createProfileNameLookup } from '../../modules/candidate-profile/profile-display.js';
 import {createQueueResumeEditor} from '../../modules/job-queue/queue-resume-editor.js';
@@ -73,6 +74,7 @@ export function createDockRecordsService({
         candidateName: meta.candidateName || record.profileName || 'Saved profile', company: record.companyName || 'Company not provided', role: record.jobTitle || 'Untitled role',
         url: safeJobUrl(record.jobLink), status: String(record.status || 'applied').toLowerCase().replace('screening','screen').replace('failed','archived'),
         createdAt: isoRecordDate(meta.createdAt,record.createdAt,record.date), updatedAt: [meta.updatedAt,record.updatedAt,record.date].map(value=>isoRecordDate(value)).filter(Boolean).sort().at(-1), salary:meta.salary??record.salary??'',notes: meta.notes ?? record.notes ?? '', description: meta.description??record.description??record.jobDescription??'', conversationUrl: meta.conversationUrl || record.conversationUrl || '',
+        ...capturedJobDetails({...record,...meta}),
         resume, coverLetterRaw:meta.coverLetterRaw??record.coverLetterRaw??resume?.coverLetterRaw??'',coverLetterEnabled:meta.coverLetterEnabled??record.coverLetterEnabled??!!resume?.coverLetterEnabled,events: meta.events || record.events || [{ label: 'Application recorded', at: record.date }],
         sourceIndex: index, alias };
     }).filter(Boolean);
@@ -144,7 +146,10 @@ export function createDockRecordsService({
     const candidate=await profiles.get(payload.candidateId);
     if(!candidate||(await profiles.bootstrap())?.id!==candidate.id)fail('CANDIDATE_REQUIRED','Use the current profile to record this application.');
     const input=payload.metadata||{},jobLink=url(input.jobLink),companyLink=input.companyLink?url(input.companyLink):'',jobTitle=text(input.jobTitle||'',500,'a job title'),companyName=text(input.companyName||'',300,'a company name');
-    const queued=saved.jobs.find(job=>!job.deletedAt&&job.candidateId===candidate.id&&(job.id===payload.jobId||sameApplicationUrl(job.url,jobLink)));
+    const candidateJobs=saved.jobs.filter(job=>!job.deletedAt&&job.candidateId===candidate.id);
+    const applyMatches=candidateJobs.filter(job=>sameApplicationUrl(job.applicationUrl,jobLink));
+    const queued=candidateJobs.find(job=>job.id===payload.jobId)||candidateJobs.find(job=>sameApplicationUrl(job.url,jobLink))||
+      (applyMatches.length===1?applyMatches[0]:null);
     if(queued){
       if(queued.applicationId)return{...await state(saved),selectedId:queued.applicationId,queueId:queued.id};
       const result=await mutate(saved,{action:'apply',type:'queue',id:queued.id,expectedRevision:queued.revision,submissionConfirmed:true,mutationId:`speedy:${candidate.id}:${queued.id}`});
@@ -359,6 +364,7 @@ export function createDockRecordsService({
         record.applicationId = created.id; record.status = 'Applied'; touch(record, 'Submission manually recorded as Applied'); selectedId = created.id;
         saved.applications[created.id] = { sourceAnchor:anchor(raw[created.sourceIndex]), candidateId: record.candidateId, candidateName: record.candidateName, queueId: record.id, description: record.description, notes: record.notes,
           createdAt:record.submission.at,salary:record.salary||'',conversationUrl: record.conversationUrl, resume: currentResume?structuredClone(record.resume):null,
+          ...capturedJobDetails(record),
           coverLetterRaw:record.coverLetterRaw??record.resume?.coverLetterRaw??'',coverLetterEnabled:record.coverLetterEnabled??!!record.resume?.coverLetterEnabled,events: record.events, revision: 1, updatedAt: now() };
       } else fail('INVALID_REQUEST', 'Unsupported queue action.');
     }
@@ -385,7 +391,8 @@ export function createDockRecordsService({
       const duplicate=jobUrl&&[...saved.jobs.filter(item=>item.id!==request.id&&!item.deletedAt),...existingApplications.map(item=>({url:item.jobLink}))].some(item=>queueJobKey(item.url)===queueJobKey(jobUrl));
       if(duplicate&&(!previous||previous.url!==jobUrl))fail('DUPLICATE_JOB','This application link is already saved.');
       const fields={company:text(input.company||'',300,'a company name',!pending),role:text(input.role||'',500,'a role',!pending),
-        description:text(input.description||'',160000,'a job description',!pending&&request.input.tailor!==false),url:jobUrl,salary:text(input.salary||'',200,'a salary')};
+        description:text(input.description||'',160000,'a job description',!pending&&request.input.tailor!==false),url:jobUrl,salary:text(input.salary||'',200,'a salary'),
+        ...capturedJobDetails(input)};
       const timestamp=now(),templateId=candidate.document.applicationPreferences?.assignedPromptTemplateId||library.selectedId;
       const record=previous||{id:request.id,type:'queue',candidateId:candidate.id,candidateName:candidate.document.candidate.name,candidateRevision:candidate.revision,
         revision:0,inputRevision:1,attempt:0,resume:null,resumeHistory:[],notes:'',createdAt:timestamp,events:[],promptTemplateId:templateId,

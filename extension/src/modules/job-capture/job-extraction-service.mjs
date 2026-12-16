@@ -12,10 +12,11 @@ export function createJobExtractionService(browser=globalThis.chrome) {
     if (tab.url && (!cleanJobUrl(tab.url) || /(^|\.)chatgpt\.com$/i.test(new URL(tab.url).hostname))) {
       throw failure('unsupported-page','Open a job web page before using Read page.');
     }
+    let expandedDescription = false;
     for (let attempt=0; attempt<5; attempt++) {
       let capture;
       try {
-        const frames=await browser.scripting.executeScript({target:{tabId},func:collectJobEvidence,args:[jobSiteAdapters]});
+        const frames=await browser.scripting.executeScript({target:{tabId},func:collectJobEvidence,args:[jobSiteAdapters,!expandedDescription&&attempt<4]});
         capture=frames.find(frame=>frame.frameId===0)?.result || frames[0]?.result;
       } catch (error) {
         const details = String(error?.message || '');
@@ -32,8 +33,9 @@ export function createJobExtractionService(browser=globalThis.chrome) {
         throw failure('page-changed','The page changed while reading. Try Read page again.');
       }
       const result=extractJobFromEvidence(capture);
-      const waitingForCompany=result?.missing.includes('company') && /(^|\.)(hiring\.cafe|hiringcafe\.com)$/i.test(new URL(capture.url).hostname);
-      if (result && (!waitingForCompany || attempt===4)) return result;
+      const complete=result?.fields.description && result.fields.role && result.fields.company;
+      expandedDescription ||= capture?.descriptionExpanded === true;
+      if (result && ((!capture?.descriptionExpanded && complete) || attempt===4)) return result;
       if (attempt===4) {
         throw failure('no-job', capture?.blockedFrames?.length
           ? 'The job may be in an embedded page. Open the listing in its own tab and try Read page again.'

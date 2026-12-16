@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { isNativeDockSender, isWorkspaceRecordsSender } from '../../platform/chrome/reference-dashboard-access.js';
+import { isNativeDockSender } from '../../platform/chrome/settings-access.js';
 import { createStudioStorage } from '../../platform/chrome/storage.js';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 import { listUsers, readUserAudit, reviewUser, UserManagementError } from './user-management.js';
@@ -161,7 +161,7 @@ export function configureSupabaseConnection(browser, {
 
   browser.runtime.onMessage.addListener((message, sender, respond) => {
     if (!operations.has(message?.operation) ||
-        !(isWorkspaceRecordsSender(sender, browser) || accountOperations.has(message.operation) && isNativeDockSender(sender, browser)) || message.version !== 1 ||
+        !isNativeDockSender(sender, browser) || message.version !== 1 ||
         typeof message.requestId !== 'string' || !message.requestId || message.requestId.length > 128 ||
         !message.payload || typeof message.payload !== 'object' || Array.isArray(message.payload)) return false;
 

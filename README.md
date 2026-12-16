@@ -8,7 +8,7 @@ Use Node.js 22 or newer. Run `npm ci` for a fresh checkout, then run `npm run bu
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Choose **Load unpacked** and select `dist/autofill_test`. Chrome lists it as **Application Tracker v2.2**. If it is already loaded from that folder, use **Reload** to keep the same extension identity and stored data.
-3. Open **Extension options** or click the toolbar icon to open the side panel. Sign in with an approved Application Tracker account, then enter your candidate information under **Settings → Profile**.
+3. Click the toolbar icon to open the side panel. Sign in with an approved Application Tracker account, then open **Profile settings → Profile** and choose a page to enter your candidate information.
 
 Job, application, meeting, and document data live in the browser. AI generation uses a signed-in ChatGPT or DeepSeek tab. Resume parsing and online address lookup use their existing external services.
 
@@ -20,7 +20,7 @@ Approved administrators can open **Settings → Users** to find accounts, review
 
 | Location | Contents |
 | --- | --- |
-| `extension/src/apps/` | Web, native side panel, Apply to Job, and worker composition |
+| `extension/src/apps/` | Native side panel, Apply to Job, and worker composition |
 | `extension/src/modules/` | Feature models, views, and workflow logic |
 | `extension/src/services/` | Records, profile, apply, and document service implementations |
 | `extension/src/platform/` | Chrome adapters and signed-in provider integrations |
@@ -45,7 +45,7 @@ Start with the worker and data ownership map for service changes. [Runtime archi
 | `npm run modules` | Lists feature packages |
 | `npm run build:module -- record-transfer` | Verifies the selected feature and publishes it to `dist/record-transfer` along with an updated integrated package |
 | `npm run build:each` | Verifies every feature and the integrated package |
-| `npm run smoke:chrome` | Installs the integrated package in an isolated Chrome profile and exercises CSV import, JSON export, the dashboard, and the calendar |
+| `npm run smoke:chrome` | Installs the integrated package in an isolated Chrome profile and checks the native panel, CSV import, JSON export, meetings, Resume Studio, and settings |
 | `npm run smoke:chrome -- --each` | Runs the Chrome checks for all feature and integrated packages |
 | `npm run build:prompts` | Compiles only the prompt bundles into `.tmp/prompt-bundles` |
 

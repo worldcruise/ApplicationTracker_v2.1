@@ -3,7 +3,7 @@ import { normalizeDocumentSettings } from './document-settings.mjs';
 import { applicationJobEvidence, validateJobFields } from '../job-capture/job-cleanup.mjs';
 import {normalizeWritingPrompts} from '../prompt-library/writing-prompts.mjs';
 import {substitutePromptPlaceholders} from '../prompt-library/prompt-placeholders.js';
-import {selectedDocumentSettings} from './generation-selection.mjs';
+import {newGenerationSettings,selectedDocumentSettings} from './generation-selection.mjs';
 import {DOCUMENT_CONTRACT_VERSION,finalDocumentContract,validateFinalDocumentShape} from './document-contract.mjs';
 
 export const providerHome = provider => ({ chatgpt: 'https://chatgpt.com/', deepseek: 'https://chat.deepseek.com/' })[provider] || null;
@@ -26,19 +26,18 @@ export function providerUrl(value, provider, conversationOnly = false) {
 }
 export const runMarker = id => `DOCUMENT_RUN:${id}`;
 export function generationPrompt(job, runId, settings, writingPrompts) {
-  const selected=selectedDocumentSettings(job,normalizeDocumentSettings(settings));
+  const selected=newGenerationSettings(job,normalizeDocumentSettings(settings));
   return generationInstructions(job,selected,writingPrompts);
 }
 
 // Shared by the queued-job workflow and Settings' combined prompt preview.
 export function generationInstructions(job,settings,writingPrompts){
-  const writing=normalizeWritingPrompts(writingPrompts),selected=selectedDocumentSettings(job,settings);
+  const writing=normalizeWritingPrompts(writingPrompts),selected=newGenerationSettings(settings.selectedModules?null:job,settings);
   const raw=job.input.job||{};
   const values={...job.input.promptValues,job_company:raw.company||'',job_title:raw.role||'',job_url:raw.url||'',job_description:raw.description||''};
-  const tasks=[selected.includeJobAnalysis?['Task 1 (JD)',writing.jdAnalysis]:null,selected.includeResume?['Task 2 (Resume)',job.input.prompt||'Generate the resume using the saved candidate profile and the supplied job description.']:null,selected.includeCoverLetter?['Task 3 (Cover letter)',writing.coverLetter]:null].filter(Boolean).map(([title,text])=>title+'\n'+substitutePromptPlaceholders(text,values,{emptyMissing:!!job.input.promptValues})).join('\n\n');
-    const quality=[selected.includeJobAnalysis?'JD review: Preserve listed pay. If salary is absent or both bounds are 0, estimate a plausible market salary range for the role, location, currency, and candidate seniority. Ask yourself what comparable roles commonly pay; use available context and market knowledge without claiming live research. Put the estimate in min and max, keep sourceText empty, and never present estimated pay as a quote from the employer. Keep salary exactly {"min":0,"max":0,"currency":"USD","period":"year","sourceText":""}, replacing values appropriately.':null,
-      selected.includeResume?'Resume revision: Follow every role-specific sentence or bullet count strictly; one sentences array entry is one resume bullet. Use concrete examples of relevant systems, responsibilities, supported outcomes and metrics, and trade-offs or decisions where candidate context supports them. Once the complete result is drafted, revise the resume again for ATS readability and natural human writing: use relevant job terminology in context, clear action-led sentences, varied phrasing, and specific examples rather than generic claims. Recount each role against its requested count after revising; preserve the six-field resume structure and omit bullet symbols from sentence strings.':null].filter(Boolean).join('\n\n');
-    const sections={tasks:[tasks,quality].filter(Boolean).join('\n\n'),final_output:finalDocumentContract({...selected,requestId:job.id,structure:writing.finalJson}),job_description:job.input.job?.description||''};
+  const tasks=[selected.includeResume?['Task 2 (Resume)',job.input.prompt||'Generate the resume using the saved candidate profile and the supplied job description.']:null,selected.includeCoverLetter?['Task 3 (Cover letter)',writing.coverLetter]:null].filter(Boolean).map(([title,text])=>title+'\n'+substitutePromptPlaceholders(text,values,{emptyMissing:!!job.input.promptValues})).join('\n\n');
+  const quality=selected.includeResume?'Resume revision: Follow every role-specific sentence or bullet count strictly; one sentences array entry is one resume bullet. Use concrete examples of relevant systems, responsibilities, supported outcomes and metrics, and trade-offs or decisions where candidate context supports them. Once the complete result is drafted, revise the resume again for ATS readability and natural human writing: use relevant job terminology in context, clear action-led sentences, varied phrasing, and specific examples rather than generic claims. Recount each role against its requested count after revising; preserve the six-field resume structure and omit bullet symbols from sentence strings.':'';
+  const sections={tasks:[tasks,quality].filter(Boolean).join('\n\n'),final_output:finalDocumentContract({...selected,requestId:job.id,structure:writing.finalJson}),job_description:job.input.job?.description||''};
   const instruction=substitutePromptPlaceholders(writing.instruction,{...values,...sections},{emptyMissing:true});
   // Existing custom templates can place these sections explicitly. Otherwise
   // always append them, so editing the instruction cannot drop selected tasks.

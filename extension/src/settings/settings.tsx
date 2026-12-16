@@ -75,12 +75,11 @@ export function PromptSettings() {
     <header className="settings-pane-heading"><div><h2 id="prompt-settings-title">Prompt settings</h2></div>
       {state?.candidate && <span className="web-profile-badge">{state.candidate.document.candidate.name}</span>}</header>
     <GenerationPromptSelection candidate={editor.document} resumePrompt={editing?.text ?? selected.text} />
-    <div className="prompt-views" role="group" aria-label="Prompt types">{[['instruction', 'Instruction'], ['jdAnalysis', 'JD'], ['resume', 'Resume'], ['coverLetter', 'Cover letter'], ['autofill', 'Autofill']].map(([id, label]) => <button type="button" key={id} className="button button-secondary" aria-pressed={promptView === id} onClick={() => setPromptView(id)}>{label}</button>)}</div>
+    <div className="prompt-views" role="group" aria-label="Prompt types">{[['instruction', 'Instruction'], ['resume', 'Resume'], ['coverLetter', 'Cover letter'], ['autofill', 'Autofill']].map(([id, label]) => <button type="button" key={id} className="button button-secondary" aria-pressed={promptView === id} onClick={() => setPromptView(id)}>{label}</button>)}</div>
     {(editor.messages.length>0||messages.length>0||resumeFeedback)&&<StatusBar messages={[...editor.messages,...messages,...(resumeFeedback?[resumeFeedback]:[])]} />}
     <div hidden={promptView !== 'coverLetter'}><WritingPromptEditor candidate={editor.document} kind="coverLetter" /></div>
     <div hidden={promptView !== 'autofill'}><WritingPromptEditor candidate={editor.document} kind="autofill" /></div>
     <div hidden={promptView !== 'instruction'}><WritingPromptEditor candidate={editor.document} kind="instruction" /></div>
-    <div hidden={promptView !== 'jdAnalysis'}><WritingPromptEditor candidate={editor.document} kind="jdAnalysis" /></div>
 
     <div hidden={promptView !== 'resume'}><ResumePrompt editor={editor} selected={selected} editing={editing} busy={busy} onEdit={edit} onSave={() => void save()} onCancel={() => { setEditing(null); setMessage(null); }} onFeedback={setResumeFeedback}
       toolbar={<div className="prompt-picker-row"><button type="button" className="button button-secondary" disabled={!state || busy || Boolean(editing)} aria-label="Preview and edit prompt" onClick={() => edit({})}>Edit prompt</button>

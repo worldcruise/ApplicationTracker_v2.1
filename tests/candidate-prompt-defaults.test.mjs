@@ -31,8 +31,8 @@ test('placeholder replacement is single pass and invalid defaults block prompt g
 });
 test('Copy resolves candidate defaults across selected prompts using one saved profile snapshot',async t=>{
   const source=candidate(),events=event(),copied=[];let reads=0;
-  const browser={runtime:{sendMessage:async()=>({})},storage:{local:memoryStorage({'ai-writing-prompts:v1':{jdAnalysis:'Analyze for {{candidate_location}}',coverLetter:'Write as {{candidate_name}} at {{candidate_seniority}} level.'}})},tabs:{onUpdated:events,onRemoved:events}};
+  const browser={runtime:{sendMessage:async()=>({})},storage:{local:memoryStorage({'ai-writing-prompts:v1':{jdAnalysis:'Analyze for {{candidate_location}}',coverLetter:'Write as {{candidate_name}} at {{candidate_seniority}} level in {{candidate_location}}.'}})},tabs:{onUpdated:events,onRemoved:events}};
   const job={id:'job',input:{profile:{name:'Taylor Example'},job:{company:'Target',description:'Original JD'}}};
   const service=createGenerationService({browser,jobs:{getJob:async()=>job},readResumePrompt:async()=>{reads++;return buildPrompt(source,'Original JD',{id:'test',text:'Resume for {{candidate_name}} using {{company_1_name}}.'});},clipboard:async(op,text)=>copied.push(text)});t.after(()=>service.dispose());
-  await service.copyPrompt('job');assert.equal(reads,1);assert.match(copied[0],/Analyze for Austin, Texas, US/);assert.match(copied[0],/Resume for Taylor Example using Employer One/);assert.match(copied[0],/Write as Taylor Example at Senior level/);assert.doesNotMatch(copied[0],/{{candidate_/);
+  await service.copyPrompt('job');assert.equal(reads,1);assert.match(copied[0],/Resume for Taylor Example using Employer One/);assert.match(copied[0],/Write as Taylor Example at Senior level in Austin, Texas, US/);assert.doesNotMatch(copied[0],/Analyze for|{{candidate_/);
 });

@@ -1,57 +1,46 @@
+import { APP_NAME } from './branding.js';
+import { profileSections } from '../../modules/candidate-profile/profile-sections.js';
+
+const panelRoutes = new Set([
+  '/', '/?tab=queue', '/dashboard', '/meetings', '/apply',
+  '/settings', '/settings/profile', '/settings/profile/new', '/settings/prompts',
+  ...Array.from(profileSections.keys(), section => `/settings/profile/${section}`),
+  '/settings/other', '/settings/ai', '/settings/ai/resume-generation', '/settings/ai/autofill',
+  '/settings/ai/candidate', '/settings/ai/prompt', '/settings/keywords',
+  '/settings/keyboard', '/settings/supabase', '/settings/users',
+]);
+export const isPanelRoute = route => panelRoutes.has(route);
+
+export function navigatePanel(route, panelWindow = globalThis.window) {
+  const hash = '#' + route;
+  if (panelWindow.location.hash !== hash) panelWindow.location.hash = hash;
+  else panelWindow.dispatchEvent(new panelWindow.Event('hashchange'));
+}
+
 export function openStudioDock(windowId, browser = globalThis.chrome) {
-  return requestStudioPreview(windowId, browser);
+  return openStudioPreview(windowId, browser);
 }
 
 export async function openDashboard(route = '/', browser = globalThis.chrome) {
-  if (!['/?add=1','/?tab=queue', '/', '/profile', '/profile/new', '/settings', '/settings/profile', '/settings/profile/new', '/settings/prompts', '/settings/other', '/resume-studio', '/dashboard', '/dashboard?login=true', '/meetings'].includes(route)) {
+  if (!isPanelRoute(route)) {
     throw new Error(`Unknown ${APP_NAME} page.`);
   }
-  const base = browser.runtime.getURL('options.html');
-  const current = globalThis.location?.href?.split(/[?#]/)[0];
-  const preview = browser.runtime.getURL('preview.html');
-  if (current === base || current === preview) {
-    if (route === '/resume-studio') return openStudioPreview((await browser.windows.getCurrent()).id, browser);
-    if (current === preview) {
-      const tab = await browser.tabs.getCurrent();
-      if (!Number.isSafeInteger(tab?.id)) throw new Error('Reload Resume Studio before switching pages.');
-      if(!new URL(globalThis.location.href).searchParams.has('submitted'))await flushStudioTab(tab.id, browser);
-      globalThis.location.assign(`${base}#${route}`);
-    } else {
-      globalThis.location.hash = route;
-      // These shortcuts live outside React Router's Link component. Notify its
-      // history listener immediately so the content changes with the URL.
-      globalThis.window.dispatchEvent(new Event('popstate'));
-    }
+  const current = globalThis.window?.location.href.split(/[?#]/)[0];
+  if (current === browser.runtime.getURL('sidepanel.html')) {
+    navigatePanel(route);
     return;
   }
-  const window = await browser.windows.getCurrent();
-  const tabs = await browser.tabs.query({ windowId: window.id });
-  const existing = tabs.find(tab => (tab.url || '').split('#')[0] === base);
-  const url = `${base}#${route}`;
-  if (existing?.id !== undefined) return browser.tabs.update(existing.id, { url, active: true });
-  return browser.tabs.create({ url, windowId: window.id, active: true });
+  const reply = await browser.runtime.sendMessage({ type: 'native-panel:navigate', view: route });
+  if (!reply?.ok) throw new Error(reply?.error?.message || 'Open Application Tracker from Chrome’s toolbar.');
 }
 
-export async function requestStudioPreview(windowId, browser = globalThis.chrome, tabId) {
+export async function openStudioPreview(windowId, browser = globalThis.chrome) {
   if (!Number.isSafeInteger(windowId) || windowId < 0) throw new Error('The current browser window is not ready. Please try again.');
   const reply = await browser.runtime.sendMessage({
     version: 1, operation: 'OPEN_STUDIO_PREVIEW', requestId: crypto.randomUUID(),
-    payload: { windowId, ...(tabId === undefined ? {} : { tabId }) },
+    payload: { windowId },
   });
   if (!reply?.ok) throw new Error(reply?.error?.message || 'Resume Studio could not open. Please try again.');
   return reply.result;
 }
-
-export async function openStudioPreview(windowId, browser = globalThis.chrome) {
-  const current = globalThis.location?.href?.split(/[?#]/)[0];
-  if (current && current === browser.runtime.getURL?.('preview.html')) return;
-  if (current && current === browser.runtime.getURL?.('options.html')) {
-    const tab = await browser.tabs.getCurrent();
-    if (!Number.isSafeInteger(tab?.id) || tab.windowId !== windowId) throw new Error('Reload this page to find its Chrome tab.');
-    return requestStudioPreview(windowId, browser, tab.id);
-  }
-  return requestStudioPreview(windowId, browser);
-}
-import { APP_NAME } from './branding.js';
-import { flushStudioTab } from '../../platform/chrome/navigation-flush.js';
 

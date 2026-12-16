@@ -1,9 +1,12 @@
 import { isHiringCafe } from '../job-capture/job-cleanup.mjs';
+import { capturedJobDetails } from '../job-capture/job-posting-details.mjs';
+import { cleanApplicationUrl } from '../job-capture/job-url.js';
 
 export function createManualJobForm({ openDialog, saveRequest }) {
   const q = selector => document.querySelector(selector);
   const dialog = q('#manual-job-dialog'), form = q('#manual-job-form'), status = q('#manual-job-status');
-  const fields = Object.fromEntries(['company', 'role', 'salary', 'url', 'description'].map(key => [key, q(`#manual-job-${key}`)]));
+  const fields = Object.fromEntries(['company','role','salary','url','applicationUrl','employmentType','requiredExperience','requiredSkills','description']
+    .map(key => [key, q(`#manual-job-${key}`)]));
   let current = null, busy = false, epoch = 0;
   form.addEventListener('input', event => {
     event.target.setCustomValidity?.(''); status.textContent = '';
@@ -26,6 +29,7 @@ export function createManualJobForm({ openDialog, saveRequest }) {
       job.url = url.href;
       }
     } catch { fields.url.setCustomValidity('Enter an http:// or https:// job URL.'); }
+    if (job.applicationUrl && !cleanApplicationUrl(job.applicationUrl)) fields.applicationUrl.setCustomValidity('Enter an http:// or https:// application URL.');
     if (!form.reportValidity()) return;
     const { input, options } = current, ticket = epoch;
     job.provenance = Object.fromEntries(['company', 'role'].map(key => [key, !job[key] ? { kind: 'missing' } :
@@ -33,7 +37,7 @@ export function createManualJobForm({ openDialog, saveRequest }) {
     busy = true; dialog.setAttribute('aria-busy', 'true'); status.textContent = 'Saving job…';
     for (const control of dialog.querySelectorAll('button,input,textarea')) control.disabled = true;
     try {
-      await saveRequest({ ...input, job: { ...input.job, ...job } }, options);
+      await saveRequest({ ...input, job: { ...input.job, ...job, ...capturedJobDetails(job) } }, options);
       if (ticket === epoch) dialog.close();
     } catch (error) {
       if (ticket === epoch) status.textContent = error.code === 'already-applied'
@@ -55,7 +59,9 @@ export function createManualJobForm({ openDialog, saveRequest }) {
     q('#manual-job-reason').textContent = reason || 'This page could not be read automatically. Enter the job details below.';
     status.textContent = '';
     for (const [key, field] of Object.entries(fields)) {
-      field.value = typeof input.job[key] === 'string' ? input.job[key] : ''; field.setCustomValidity('');
+      const value=input.job[key];
+      field.value = Array.isArray(value) ? value.join('\n') : typeof value === 'string' ? value : '';
+      field.setCustomValidity('');
     }
     if (!dialog.open) openDialog('manual-job-dialog');
     (Object.values(fields).find(field => !field.value && field !== fields.salary) || fields.description).focus();

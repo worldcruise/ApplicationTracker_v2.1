@@ -4,6 +4,7 @@
 .autofill-web-header-inner { display: flex; align-items: center; gap: 28px; width: 100%; max-width: 1420px; min-height: 76px; padding: 14px 36px; margin: auto; box-sizing: border-box; }
 .autofill-web-brand { display: inline-flex; flex: none; align-items: center; gap: 10px; color: var(--web-ink); font-size: 17px; font-weight: 700; letter-spacing: -.04em; text-decoration: none; }
 .autofill-web-brand img { display: block; border-radius: 9px; }
+button.autofill-web-brand { padding:0; border:0; background:transparent; font-family:inherit; cursor:pointer; }
 .application-tracker-wordmark { max-width: 230px; line-height: 1.25; }
 @media (min-width: 821px) and (max-width: 1150px) { .autofill-web-header-inner { flex-wrap: wrap; gap: 12px; } .autofill-web-nav { order: 3; width: 100%; justify-content: center; margin: 0; } .autofill-web-account { margin-left: auto; } }
 .autofill-web-wordmark { width: 116px; height: 30px; color: var(--web-accent); }

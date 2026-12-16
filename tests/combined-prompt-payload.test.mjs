@@ -12,7 +12,8 @@ test('AI prompt matches Copy combined prompt with only the four extracted fields
   const expected=substitutePromptPlaceholders(preview,{job_company:job.input.job.company,job_title:job.input.job.role,job_url:job.input.job.url,job_description:job.input.job.description});
   const actual=generationPrompt(job,'run',settings,writing);
   assert.equal(actual,expected);
-  assert.ok(actual.startsWith('My instruction\n\nTask 1 (JD)'));
+  assert.ok(actual.startsWith('My instruction\n\nTask 2 (Resume)'));
+  assert.doesNotMatch(actual,/My job analysis instructions|"job":/);
   assert.ok(actual.endsWith('Company: COG Research\nTitle: Technical Writer\nURL: '+job.input.job.url+'\nDescription:\n'+job.input.job.description));
   assert.doesNotMatch(actual,/REQUEST INPUT|candidateProfile|PRIVATE PROFILE NAME|PRIVATE EMAIL|PRIVATE SKILL|PRIVATE INTERNAL SALARY|1147173641|provenance/);
   assert.equal(actual.split(job.input.job.description).length,2,'Original description is included once and remains literal');

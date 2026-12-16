@@ -1,13 +1,12 @@
 import { parseResume,restoreResumeMetadata } from '../resume-studio/resume-data.mjs';
 import {combinedDocumentObject,validateGeneration} from './generation-data.mjs';
-import {selectedDocumentSettings} from './generation-selection.mjs';
+import {newGenerationSettings,selectedDocumentSettings} from './generation-selection.mjs';
 import {DOCUMENT_CONTRACT_VERSION} from './document-contract.mjs';
 
 
 export function manualRetrievalContext(request,run,selectedModules){
   if(run&&run.jobId!==request.id)throw Error('This AI result belongs to another job.');
-  if(run&&run.jobId!==request.id)throw Error('This AI result belongs to another job.');
-  const settings=selectedDocumentSettings(null,{...run?.documentSettings,selectedModules:run?.selectedModules??run?.documentSettings?.selectedModules??selectedModules});
+  const settings=run?selectedDocumentSettings(null,{...run.documentSettings,selectedModules:run.selectedModules??run.documentSettings?.selectedModules??selectedModules}):newGenerationSettings(null,{selectedModules});
   return {request:{...request,input:run?.inputSnapshot||run?.job?.input||request.input},settings,runId:run?.id??null,contractVersion:run?.documentContractVersion??DOCUMENT_CONTRACT_VERSION};
 }
 export function validateManualRetrieval(source,context){

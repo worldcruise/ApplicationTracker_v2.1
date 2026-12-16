@@ -12,15 +12,17 @@ import {initializeLocalApp} from '#runtime/studio/initialize-local-app.js';
 import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
 import {createQuestionAnswerChat} from '#runtime/studio/question-answer-chat.js';
 
-test('runtime entries have no old injected application, account SDK, popup, or in-page dock',async()=>{
+test('the extension ships the native panel as its tracker entry point',async()=>{
   const manifest=JSON.parse(await readFile(runtimePath('manifest.json'),'utf8'));
   assert.equal(manifest.action.default_popup,undefined);assert.equal(manifest.author,undefined);assert.equal(manifest.homepage_url,undefined);
   assert.ok(!manifest.permissions.includes('cookies'));assert.ok(!manifest.permissions.includes('contextMenus'));
   assert.ok(manifest.content_scripts.every(entry=>!entry.js.some(file=>/content-scripts\/(content|inline-dock)\.js/.test(file))));
-  const worker=await readFile(runtimePath('service-worker.js'),'utf8'),options=await readFile(runtimePath('options.html'),'utf8');
-  assert.doesNotMatch(worker,/from ["']\.\/background\.js/);assert.doesNotMatch(options,/chunks\//);
-  assert.match(options,/web-app\.js/);
-  for(const file of ['background.js','content-scripts/content.js','content-scripts/inline-dock.js','popup.html','chunks/options-DnVa9wE8.js'])await assert.rejects(access(runtimePath(file)));
+  assert.equal(manifest.options_ui,undefined);assert.equal(manifest.options_page,undefined);
+  assert.equal(manifest.side_panel.default_path,'sidepanel.html');
+  const worker=await readFile(runtimePath('service-worker.js'),'utf8'),panel=await readFile(runtimePath('sidepanel.html'),'utf8');
+  assert.doesNotMatch(worker,/from ["']\.\/background\.js/);
+  assert.match(panel,/src="sidepanel\.js"/);
+  for(const file of ['background.js','content-scripts/content.js','content-scripts/inline-dock.js','popup.html','options.html','web-app.js','chunks/options-DnVa9wE8.js'])await assert.rejects(access(runtimePath(file)));
 });
 
 test('installation initializes local defaults without replacing profiles or existing application data',async()=>{
@@ -44,8 +46,36 @@ test('resume uploads call only the required parser endpoint without an account c
 
 test('parser errors are explicit and never fall back to the retired local extraction rules',async()=>{
   const input={fileName:'resume.pdf',base64:btoa('%PDF-1.7 resume')},browser={runtime:{getManifest:()=>({version:'test'})}};
-  await assert.rejects(parseResumeFile(input,{browser,fetch:async()=>({ok:false,status:503,statusText:'Unavailable'})}),/503/);
+  await assert.rejects(parseResumeFile(input,{browser,fetch:async()=>new Response(null,{status:503,headers:{'Retry-After':'0'}})}),
+    {code:'RESUME_PARSER_UNAVAILABLE',message:/503/});
   await assert.rejects(parseResumeFile(input,{browser,fetch:async()=>({ok:true,json:async()=>[]})}),/invalid profile/);
+});
+
+test('an HTTP 504 retries the same resume once and returns the recovered profile',async()=>{
+  const input={fileName:'resume.pdf',base64:btoa('%PDF-1.7 resume')},browser={runtime:{getManifest:()=>({version:'test'})}};
+  const profile={nameData:{firstName:'Taylor'}},uploads=[];
+  const result=await parseResumeUpload(input,{parse:resume=>parseResumeFile(resume,{browser,fetch:async(url,options)=>{
+    uploads.push({url,signal:options.signal,resume:options.body.get('resume')});
+    return uploads.length===1?new Response(null,{status:504,headers:{'Retry-After':'0'}}):Response.json(profile);
+  }})});
+  assert.deepEqual(result,profile);
+  assert.equal(uploads.length,2);
+  assert.equal(uploads[0].signal,uploads[1].signal);
+  for(const item of uploads){
+    assert.equal(item.url,'https://www.speedyapply.com/api/ext/resume');
+    assert.equal(item.resume.name,input.fileName);
+    assert.equal(await item.resume.text(),atob(input.base64));
+  }
+});
+
+test('invalid files are not re-uploaded and a long Retry-After stays within the request budget',async()=>{
+  const input={fileName:'resume.pdf',base64:btoa('%PDF-1.7 resume')},browser={runtime:{getManifest:()=>({version:'test'})}};
+  for(const [status,headers] of [[422,{}],[503,{'Retry-After':'120'}]]){
+    let requests=0;
+    await assert.rejects(parseResumeFile(input,{browser,fetch:async()=>{requests++;return new Response(null,{status,headers});}}),
+      new RegExp(String(status)));
+    assert.equal(requests,1);
+  }
 });
 
 test('retired copy modes pause safely without polling the clipboard or resending prompts',async t=>{

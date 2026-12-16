@@ -2,11 +2,12 @@ import {readWorkspaceSummary,WORKSPACE_KEYS} from './workspace-summary.js';
 import {studioStorage} from '../../platform/chrome/storage.js';
 import { ACTIVITY_MARKUP } from '#runtime/studio/reference-dashboard-markup.js';
 import { referenceDashboardData, activityTime, safeJobUrl } from './reference-dashboard-data.js';
+import { normalizeDailyGoal } from './web-dashboard-data.js';
 import { openDashboard } from '../../apps/navigation/dock.js';
 import {appIconUrl} from '../../apps/navigation/branding.js';
 import {withRequestDeadline} from '../../platform/chrome/request-deadline.js';
 
-export function mountReferenceDashboard(root, browser = globalThis.chrome, { onApplications, onApply, onMeetings, privateStorage=studioStorage } = {}) {
+export function mountReferenceDashboard(root, browser = globalThis.chrome, { onDashboard, onApplications, onApply, privateStorage=studioStorage } = {}) {
   const document=root.ownerDocument;
   let alive = true, revision = 0;
   root.querySelector('.rd-queue-summary')?.remove();
@@ -17,9 +18,9 @@ export function mountReferenceDashboard(root, browser = globalThis.chrome, { onA
   }
 
   const feedback = root.querySelector('#rd-feedback');
-  const previousStat=root.querySelector('.rd-stat-meetings');
-  if(previousStat.tagName!=='BUTTON'){const button=document.createElement('button');button.type='button';button.className=previousStat.className;button.dataset.action='Meetings';button.setAttribute('aria-label','Open meetings');button.append(...previousStat.childNodes);previousStat.replaceWith(button);}
-  const meetingTile=root.querySelector('.rd-stat-meetings');meetingTile.querySelector('.rd-stat-hint')?.remove();
+  const goalRow = root.querySelector('#rd-goal');
+  const goalProgress = root.querySelector('#rd-goal-progress');
+  const goalCount = root.querySelector('#rd-goal-count');
   const show = message => { if (alive) { feedback.textContent = message; feedback.hidden = !message; } };
   async function request(operation, payload = {}) {
     const reply = await withRequestDeadline(browser.runtime.sendMessage({ version: 1, operation, requestId: crypto.randomUUID(), payload }));
@@ -30,22 +31,25 @@ export function mountReferenceDashboard(root, browser = globalThis.chrome, { onA
     const current = ++revision;
     try {
       const [state, saved, session, summary] = await Promise.all([
-        request('DASHBOARD_STATE'), browser.storage.local.get(['appliedList']), browser.storage.session.get(null),
+        request('DASHBOARD_STATE'), browser.storage.local.get(['appliedList', 'dailyGoal']), browser.storage.session.get(null),
         readWorkspaceSummary(browser,{refreshCloud}).catch(()=>null),
       ]);
       if (!alive || current !== revision) return;
       const queueTile=root.querySelector('.rd-stat-resume');
       queueTile.querySelector('strong').textContent=summary?String(summary.queue.total):'—';
       queueTile.title=summary?`${summary.queue.total} jobs waiting in your queue`:'Open Job Queues to retry loading';
-      meetingTile.querySelector('strong').textContent=summary?String(summary.alerts.total):'—';
-      meetingTile.dataset.needsAction=String((summary?.alerts.needsAction||0)>0);
-      meetingTile.title=summary?`${summary.alerts.today} upcoming today · ${summary.alerts.needsAction} meetings need action`:'Open meetings to retry loading';
       const cloudApplications=summary?.applications.filter(record=>record.readOnly).map(record=>({...record,date:record.createdAt}))||[];
       const data = referenceDashboardData(saved, session, new Date(), state.candidate?.document.candidate.id, cloudApplications);
       const name = state.candidate?.document.candidate.name || 'Create your profile';
       root.querySelector('#rd-name').textContent = name;
       const avatar=root.querySelector('#rd-avatar');if(avatar){avatar.textContent=state.candidate?name.charAt(0).toUpperCase():'–';avatar.title=avatar.tagName==='BUTTON'?'Profile settings · '+name:name;avatar.setAttribute('aria-label',avatar.title);}
       root.querySelector('.rd-stat-applications strong').textContent = String(data.applications);
+      const goal = normalizeDailyGoal(saved.dailyGoal) ?? 10;
+      goalCount.textContent = `${data.applications}/${goal}`;
+      goalProgress.max = goal;
+      goalProgress.value = Math.min(data.applications, goal);
+      goalProgress.setAttribute('aria-valuetext', `${data.applications} of ${goal} applications`);
+      goalRow.hidden = false;
       const recent=root.querySelector('.rd-recent');recent.replaceChildren();
       for(const record of data.activity){
         const row=document.createElement('button');row.type='button';row.className='rd-activity application cursor-interaction';row.innerHTML=ACTIVITY_MARKUP;row.dataset.url=record.url||'';row.title=`${record.title} · ${record.company}`;
@@ -65,13 +69,12 @@ export function mountReferenceDashboard(root, browser = globalThis.chrome, { onA
     else if (button.classList.contains('rd-activity')) root.querySelectorAll('.rd-activity').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     button.disabled = true; show('');
     try {
-      if (action === 'Web Dashboard') await openDashboard('/dashboard',browser);
+      if (action === 'Dashboard') onDashboard?.();
       else if (action === 'Settings') await openDashboard('/settings',browser);
       else if (action === 'Browse Jobs') await browser.tabs.create({ url: 'https://www.linkedin.com/jobs/', active: true });
       else if (action === 'Job Queues') { if(onApplications)await onApplications('queue');else await openDashboard('/?tab=queue',browser); }
       else if (action === 'Applications') { if (onApplications) await onApplications('applications'); else await openDashboard('/', browser); }
-      else if (action === 'Profile settings') await openDashboard('/settings/profile', browser);
-      else if (action === 'Meetings') {if(onMeetings)onMeetings(button===meetingTile&&meetingTile.dataset.needsAction==='true');else await openDashboard('/meetings', browser);}
+      else if (action === 'Profile settings') await openDashboard('/settings', browser);
       else if (action === 'Apply to Job') {
         if(onApply){await onApply();return;}
         const window = await browser.windows.getCurrent(), tabs = await browser.tabs.query({ windowId: window.id });

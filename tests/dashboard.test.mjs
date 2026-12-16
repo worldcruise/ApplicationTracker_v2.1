@@ -4,9 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { setImmediate } from 'node:timers/promises';
 import vm from 'node:vm';
 import test from 'node:test';
-import { createWebHeader, WEB_PAGES } from '#runtime/studio/web-header.js';
-import { APP_NAME, APP_ICON } from '#runtime/studio/branding.js';
-import {createSettingsNavigation} from '#runtime/studio/prompt-settings.js';
+import { createWebHeader } from '#runtime/studio/web-header.js';
 
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return [];
@@ -19,6 +17,21 @@ function text(tree) {
   if (Array.isArray(tree)) return tree.map(text).filter(Boolean).join(' ');
   return tree && typeof tree === 'object' ? text(tree.props?.children) : '';
 }
+
+test('Resume Studio renders the toolbar without workspace navigation or a breadcrumb', () => {
+  const React = {
+    createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+  };
+  const Header = createWebHeader(React);
+  const studio = Header({ active: '/resume-studio' });
+  assert.equal(studio.props.className, 'workspace-topbar resume-studio-topbar');
+  assert.ok(!nodes(studio).some(node => node.type === 'nav' || node.props['aria-controls'] === 'workspace-navigation'));
+  assert.ok(nodes(studio).some(node => node.props['aria-label'] === 'Profile settings'));
+  assert.ok(!text(studio).includes('Workspace'));
+  assert.equal(nodes(Header({ active: '/dashboard' })).filter(node => node.type === 'nav').length, 2);
+});
 
 test('Resume Studio keeps its editor mounted beside the preview without the previous dock', async () => {
  const source=await readFile(runtimePath('workspace.js'),'utf8');

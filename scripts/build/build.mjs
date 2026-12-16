@@ -8,7 +8,7 @@ import { buildReferenceDashboard } from './build-reference-dashboard.mjs';
 import { buildJobRecords } from './build-job-records.mjs';
 import { buildApplyDock } from './build-apply-dock.mjs';
 import { buildAIApply } from './build-ai-apply.mjs';
-import { buildWebApp } from './build-web-app.mjs';
+import { buildPanelSettings } from './build-panel-settings.mjs';
 import { buildModuleSources, externalRuntimeImports } from './module-sources.mjs';
 import {
   distRoot, extensionPublicRoot, extensionRoot, extensionSourceRoot, isMain, outputRoot, projectRoot, scratchRoot,
@@ -58,7 +58,7 @@ export async function withPreparedExtension(use, options) {
     await buildReferenceDashboard(runtimeRoot);
     await buildJobRecords(runtimeRoot);
     await buildApplyDock(runtimeRoot);
-    await buildWebApp(runtimeRoot);
+    await buildPanelSettings(runtimeRoot);
     await buildAIApply(runtimeRoot);
     const checked = await checkExtension(runtimeRoot, { quiet: true, ...options });
     return await use({ ...checked, runtimeRoot });

@@ -23,7 +23,7 @@ export function mountNativePanelHeader(root,{browser=chrome,navigate=route=>open
     const next=doc.documentElement.dataset.theme==='dark'?'light':'dark';doc.documentElement.dataset.theme=next;render();
     writes=writes.catch(()=>{}).then(()=>browser.storage.local.set({[THEME_KEY]:next}));void writes.catch(()=>{if(alive)theme.title='Could not save theme. Click to try again.';});
   });
-  account.addEventListener('click',()=>{void navigate('/settings/profile').catch(error=>{account.title=error.message;});});
+  account.addEventListener('click',()=>{void navigate('/settings').catch(error=>{account.title=error.message;});});
   const changed=(changes,area)=>{
     if(area!=='local'||!alive)return;
     if(changes[THEME_KEY])doc.documentElement.dataset.theme=changes[THEME_KEY].newValue==='dark'?'dark':'light';

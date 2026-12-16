@@ -95,6 +95,6 @@ export function configureApplyTools({browser,isUI,authorizeUI,dispatch,store,rea
       if(['chat.open','chat.draft'].includes(payload.action))return openChat({...payload,windowId},sender);
       if(payload.action==='chat.draft.status')return answerChat.status(payload.id,windowId,payload.jobId);
       throw Error('Unknown application tool.');
-    })().then(value=>respond({ok:true,value}),error=>respond({ok:false,error:error.message}));return true;
+    })().then(value=>respond({ok:true,value}),error=>respond({ok:false,error:error.message,...(error.code?{code:error.code}:{})}));return true;
   });
 }

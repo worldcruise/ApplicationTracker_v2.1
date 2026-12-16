@@ -3,7 +3,7 @@ import test from 'node:test';
 import {IDBFactory} from 'fake-indexeddb';
 import {createProfileRepository} from '#runtime/studio/profile-repository.js';
 import {createStudioStorage} from '#runtime/studio/storage.js';
-import {createSingleProfileService,isProfileSettingsSender} from '#runtime/studio/single-profile-service.js';
+import {createSingleProfileService} from '#runtime/studio/single-profile-service.js';
 import {emptyProfile} from '#runtime/studio/profile-model.js';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
@@ -29,12 +29,6 @@ test('resume uploads create then update one canonical profile, preserving identi
   const replaced=structuredClone(next.profile);replaced.resumeData={...replaced.resumeData,resumeBase64:'bmV3',fileName:'editor-replacement.pdf'};parsed={nameData:{firstName:'Replacement',lastName:'Person',preferredName:false},skillsData:['New resume facts'],jobData:[],educationData:[]};
   const throughEditor=(await service.handle('PROFILE_SAVE',{profile:replaced,expectedProfile:next.profile,mutationId:crypto.randomUUID()})).candidate;
   assert.equal(throughEditor.id,next.id);assert.equal(throughEditor.profile.nameData.firstName,'Replacement');assert.deepEqual(throughEditor.profile.skillsData,['JavaScript','TypeScript','New resume facts']);assert.equal(throughEditor.profile.resumeData.fileName,'editor-replacement.pdf');assert.equal(throughEditor.profile.jobData.length,next.profile.jobData.length);
-});
-
-test('profile upload requests are limited to the extension Profile page',()=>{
-  const browser={runtime:{id:'test',getURL:path=>`chrome-extension://test/${path}`}},sender={id:'test',frameId:0,url:'chrome-extension://test/options.html#/settings/profile'};
-  assert.equal(isProfileSettingsSender(sender,browser),true);
-  for(const patch of [{id:'other'},{frameId:1},{url:'https://example.test/options.html#/settings/profile'},{url:'chrome-extension://test/options.html#/settings/prompts'}])assert.equal(isProfileSettingsSender({...sender,...patch},browser),false);
 });
 
 test('reviewed PDF JSON saves without reparsing and rejects stale profiles',async()=>{

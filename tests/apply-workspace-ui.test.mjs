@@ -52,7 +52,7 @@ test('header opens the local profile, preserves its initial, and saves the share
   const win=new Window(),doc=win.document;doc.documentElement.dataset.theme='light';doc.body.innerHTML='<div id="at-reference-dock"><header class="rd-header"><span class="rd-person"><span class="rd-avatar" id="rd-avatar">T</span></span></header></div>';
   const changed=event(),routes=[],browser={storage:{onChanged:changed,local:memoryStorage({},changed,'local')}};
   const header=mountNativePanelHeader(doc.querySelector('#at-reference-dock'),{browser,navigate:async route=>routes.push(route)});await header.ready;
-  const account=doc.querySelector('.native-account-button'),theme=doc.querySelector('.native-theme-toggle');assert.equal(account.getAttribute('aria-label'),'Profile settings');account.click();await flush();assert.deepEqual(routes,['/settings/profile']);
+  const account=doc.querySelector('.native-account-button'),theme=doc.querySelector('.native-theme-toggle');assert.equal(account.getAttribute('aria-label'),'Profile settings');account.click();await flush();assert.deepEqual(routes,['/settings']);
   theme.click();await flush();assert.equal((await browser.storage.local.get('ui-theme:v1'))['ui-theme:v1'],'dark');assert.equal(doc.querySelector('#rd-avatar').textContent,'T');
   header.close();win.happyDOM.abort();
 });

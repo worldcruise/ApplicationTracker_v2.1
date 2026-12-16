@@ -4,6 +4,7 @@ import { createGenerationClient } from '../../modules/document-generation/genera
 import { openApplicationTabs } from '../../modules/autofill/apply-tabs.mjs';
 import { createChatSidebar } from '../../platform/provider-chat/sidebar.mjs';
 import { createStudio } from '../../modules/document-generation/studio.mjs';
+import { openDashboard } from '../navigation/dock.js';
 import { renderIcons } from './icons.mjs';
 import { createBrowserTabs } from '../../platform/chrome/browser-tabs.mjs';
 import { connectKeywordPreferences } from '../../modules/job-capture/keyword-preferences.mjs';
@@ -159,6 +160,11 @@ function syncSidebarChat(url, { preload = false } = {}) {
 const studio = createStudio({
   queue,
   generations,
+  openProfileSettings: () => {
+    if (window.parent === window) return openDashboard('/settings/profile');
+    const nonce = new URL(location.href).searchParams.get('nonce');
+    window.parent.postMessage({type:'ai-apply.open-profile',nonce},chrome.runtime.getURL('').slice(0,-1));
+  },
   onApplySelection:request=>rememberWorkspace({jobId:request?.id||null}),
   getChatProvider: () => chatProviders?.current() || 'chatgpt',
   openApplication: async request => {

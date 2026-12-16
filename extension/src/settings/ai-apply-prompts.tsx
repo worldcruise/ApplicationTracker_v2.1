@@ -6,14 +6,50 @@ import {PROMPT_SETTINGS_KEY,normalizePromptSettings,defaultPrompts} from '../mod
 import {WORKFLOW_PROMPTS_KEY,DEFAULT_WRITING_PROMPTS,normalizeWritingPrompts} from '../modules/prompt-library/writing-prompts.mjs';
 import {finalDocumentTemplateIssue} from '../modules/document-generation/document-contract.mjs';
 
-export function WritingPromptEditor({kind,candidate}:{kind:'instruction'|'jdAnalysis'|'coverLetter'|'autofill'|'finalJson';candidate?:any}){
-  const title={instruction:'Instruction',jdAnalysis:'JD',coverLetter:'Cover letter',autofill:'Autofill',finalJson:'Final JSON structure'}[kind];
-  const [text,setText]=useState(DEFAULT_WRITING_PROMPTS[kind]),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[dirty,setDirty]=useState(false);
-  const issue=kind==='finalJson'?finalDocumentTemplateIssue(text):templateIssue(text)||(candidate?resumePromptIssue(candidate)?.message:null);
-  useEffect(()=>{let alive=true;chrome.storage.local.get(WORKFLOW_PROMPTS_KEY).then(saved=>{if(alive){setText(normalizeWritingPrompts(saved[WORKFLOW_PROMPTS_KEY])[kind]);setLoaded(true);}}).catch(error=>setMessage(error.message));return()=>{alive=false;};},[kind]);
-  async function save(event?){event?.preventDefault();if(issue){setMessage(issue);return;}setBusy(true);setMessage('');try{const saved=await chrome.storage.local.get(WORKFLOW_PROMPTS_KEY);await chrome.storage.local.set({[WORKFLOW_PROMPTS_KEY]:{...normalizeWritingPrompts(saved[WORKFLOW_PROMPTS_KEY]),[kind]:text.trim()}});setDirty(false);setMessage(title+' prompt saved.');}catch(error){setMessage(error.message);}finally{setBusy(false);}}
-  if(kind!=='finalJson')return <PromptEditorForm id={kind} title={title} value={text} candidate={candidate} disabled={!loaded||busy} dirty={dirty} issue={issue} message={message||(!loaded?'Loading prompt...':'')} onChange={value=>{setText(value);setDirty(true);setMessage('');}} onSave={()=>void save()} onReset={()=>{setText(DEFAULT_WRITING_PROMPTS[kind]);setDirty(true);setMessage('');}} />;
-  return <section className="setup-group"><h3>{kind==='jdAnalysis'||kind==='finalJson'?title:title+' writing instructions'}</h3>{kind!=='jdAnalysis'&&<p>{kind==='finalJson'?'This template defines the section schemas. The combined prompt includes only selected sections and omits requestId.':kind==='autofill'?"Use the conversation's existing candidate context. Answers keep the separate question and answer JSON blocks.":'This prompt is combined with the Job analysis and selected resume prompts.'}</p>}<form onSubmit={save}><fieldset disabled={!loaded||busy}><label>{kind==='finalJson'?'JSON structure':kind==='jdAnalysis'?'Rule':'Instructions'}<textarea aria-label={kind==='finalJson'?'Final JSON structure':undefined} aria-invalid={!!issue} spellCheck={kind==='finalJson'?false:undefined} rows={kind==='finalJson'?18:12} required maxLength={32000} value={text} onChange={event=>{setText(event.target.value);setDirty(true);setMessage('');}} /></label><div className="prompt-picker-row"><button className="button button-primary" type="submit" disabled={!dirty||!text.trim()||!!issue}>Save prompt</button><button className="button button-secondary" type="button" onClick={()=>{setText(DEFAULT_WRITING_PROMPTS[kind]);setDirty(true);setMessage('');}}>Restore default</button></div></fieldset></form><p role={issue?"alert":"status"}>{message||issue||(!loaded?'Loading prompt...':dirty?'Unsaved changes.':'')}</p></section>;
+function documentStructureForEditing(source:string){
+  try{
+    const {resume,coverLetter}=JSON.parse(source);
+    return JSON.stringify({resume,coverLetter},null,2);
+  }catch{return source;}
+}
+
+function mergeDocumentStructure(source:string,previous=DEFAULT_WRITING_PROMPTS.finalJson){
+  const value=JSON.parse(source);
+  if(!value||Object.keys(value).length!==2||!Object.hasOwn(value,'resume')||!Object.hasOwn(value,'coverLetter')){
+    throw Error('The JSON structure must contain resume and coverLetter.');
+  }
+  const stored=finalDocumentTemplateIssue(previous)?DEFAULT_WRITING_PROMPTS.finalJson:previous;
+  return JSON.stringify({...JSON.parse(stored),...value},null,2);
+}
+
+function documentStructureIssue(source:string){
+  try{return finalDocumentTemplateIssue(mergeDocumentStructure(source));}
+  catch(error){return error instanceof SyntaxError?'Enter valid JSON for the final structure.':error.message;}
+}
+
+export function WritingPromptEditor({kind,candidate}:{kind:'instruction'|'coverLetter'|'autofill'|'finalJson';candidate?:any}){
+  const title={instruction:'Instruction',coverLetter:'Cover letter',autofill:'Autofill',finalJson:'Final JSON structure'}[kind];
+  const structure=kind==='finalJson';
+  const preset=structure?documentStructureForEditing(DEFAULT_WRITING_PROMPTS.finalJson):DEFAULT_WRITING_PROMPTS[kind];
+  const [text,setText]=useState(preset),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[dirty,setDirty]=useState(false);
+  const issue=structure?documentStructureIssue(text):templateIssue(text)||(candidate?resumePromptIssue(candidate)?.message:null);
+  useEffect(()=>{let alive=true;chrome.storage.local.get(WORKFLOW_PROMPTS_KEY).then(saved=>{if(alive){const stored=normalizeWritingPrompts(saved[WORKFLOW_PROMPTS_KEY])[kind];setText(structure?documentStructureForEditing(stored):stored);setLoaded(true);}}).catch(error=>setMessage(error.message));return()=>{alive=false;};},[kind,structure]);
+  function edit(value:string){setText(value);setDirty(true);setMessage('');}
+  async function save(event?){
+    event?.preventDefault();
+    if(issue){setMessage(issue);return;}
+    setBusy(true);setMessage('');
+    try{
+      const stored=await chrome.storage.local.get(WORKFLOW_PROMPTS_KEY);
+      const prompts=normalizeWritingPrompts(stored[WORKFLOW_PROMPTS_KEY]);
+      const value=structure?mergeDocumentStructure(text,prompts.finalJson):text.trim();
+      await chrome.storage.local.set({[WORKFLOW_PROMPTS_KEY]:{...prompts,[kind]:value}});
+      setDirty(false);setMessage(title+' prompt saved.');
+    }catch(error){setMessage(error.message);}
+    finally{setBusy(false);}
+  }
+  if(!structure)return <PromptEditorForm id={kind} title={title} value={text} candidate={candidate} disabled={!loaded||busy} dirty={dirty} issue={issue} message={message||(!loaded?'Loading prompt...':'')} onChange={edit} onSave={()=>void save()} onReset={()=>edit(preset)} />;
+  return <section className="setup-group"><h3>{title}</h3><p>The combined prompt includes the document sections you select.</p><form onSubmit={save}><fieldset disabled={!loaded||busy}><label>JSON structure<textarea aria-label={title} aria-invalid={!!issue} spellCheck={false} rows={18} required maxLength={32000} value={text} onChange={event=>edit(event.target.value)} /></label><div className="prompt-picker-row"><button className="button button-primary" type="submit" disabled={!dirty||!text.trim()||!!issue}>Save prompt</button><button className="button button-secondary" type="button" onClick={()=>edit(preset)}>Restore default</button></div></fieldset></form><p role={issue?"alert":"status"}>{message||issue||(!loaded?'Loading prompt…':dirty?'Unsaved changes.':'')}</p></section>;
 }
 
 export function AIApplyPrompts(){

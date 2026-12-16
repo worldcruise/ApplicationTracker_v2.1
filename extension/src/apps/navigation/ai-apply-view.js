@@ -1,4 +1,5 @@
 import {JOB_RECORD_ICONS} from '#runtime/studio/job-records-markup.js';
+import {navigatePanel} from './dock.js';
 
 export function mountAIApply(host,{browser=globalThis.chrome,onDashboard,access=''}) {
   const doc=host.ownerDocument,root=doc.createElement('section');root.className='dock-ai-apply';
@@ -11,7 +12,11 @@ export function mountAIApply(host,{browser=globalThis.chrome,onDashboard,access=
   root.append(header,feedback,retry,frame);host.append(root);let loading,windowId,ready=false,alive=true,lastShow={};
   const nonce=crypto.randomUUID(),origin=browser.runtime.getURL('').replace(/\/$/,'');
   let resolveReady,loaded=new Promise(resolve=>{resolveReady=resolve;});
-  const message=event=>{if(event.source===frame.contentWindow&&event.origin===origin&&event.data?.type==='ai-apply.ready'&&event.data.nonce===nonce){ready=true;feedback.hidden=true;retry.hidden=true;resolveReady();}};
+  const message=event=>{
+    if(event.source!==frame.contentWindow||event.origin!==origin||event.data?.nonce!==nonce)return;
+    if(event.data.type==='ai-apply.ready'){ready=true;feedback.hidden=true;retry.hidden=true;resolveReady();}
+    else if(event.data.type==='ai-apply.open-profile')navigatePanel('/settings/profile',doc.defaultView);
+  };
   doc.defaultView.addEventListener('message',message);
   retry.addEventListener('click',()=>{loading=undefined;ready=false;loaded=new Promise(resolve=>{resolveReady=resolve;});void show(lastShow.jobId,lastShow.options).catch(()=>{});});
   async function show(jobId,{panel='apply',restore=false}={}){

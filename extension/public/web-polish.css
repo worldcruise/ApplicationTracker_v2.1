@@ -43,10 +43,10 @@
 .web-app-main :is(.meeting-tag,.record-status-tag){font-size:12px;line-height:1.5;}
 @media(min-width:1000px){
   .autofill-web-link{font-size:14px;}
-  html[data-web-sidebar-collapsed=true] :is(.web-app-scroll,.preview-web-page){grid-template-columns:76px minmax(0,1fr);}
+  html[data-web-sidebar-collapsed=true] .web-app-scroll{grid-template-columns:76px minmax(0,1fr);}
   html[data-web-sidebar-collapsed=true] .autofill-web-header{width:76px;}
   html[data-web-sidebar-collapsed=true] .autofill-web-header-inner{padding:22px 10px 16px;gap:28px;align-items:center;}
-  html[data-web-sidebar-collapsed=true] .workspace-topbar{left:76px;}
+  html[data-web-sidebar-collapsed=true] .workspace-topbar:not(.resume-studio-topbar){left:76px;}
   html[data-web-sidebar-collapsed=true] .autofill-web-brand{padding:0;justify-content:center;}
   html[data-web-sidebar-collapsed=true] .application-tracker-wordmark,html[data-web-sidebar-collapsed=true] .autofill-web-link>span,html[data-web-sidebar-collapsed=true] .workspace-profile>span:last-child{display:none;}
   html[data-web-sidebar-collapsed=true] .autofill-web-nav{align-items:center;}

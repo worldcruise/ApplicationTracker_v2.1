@@ -9,7 +9,6 @@ import {connectKeywordPreferences} from '#runtime/ai-apply/src/keyword-preferenc
 import {openDocumentPreview} from '#runtime/ai-apply/src/document-preview-tabs.mjs';
 import {savedPDFPreview} from '#runtime/ai-apply/src/saved-pdf-preview.mjs';
 import {readAIApplyPDF} from '#runtime/studio/ai-apply-pdf-preview.js';
-import {configurePromptSettingsBridge} from '#runtime/studio/prompt-settings-bridge.js';
 import {profileEditorValue} from '#runtime/studio/profile-resume-page.js';
 
 function browserFixture(seed={}){const changed=event();return {runtime:{getURL:file=>'chrome-extension://test/'+file},storage:{local:memoryStorage(seed,changed,'local'),onChanged:changed}};}
@@ -85,29 +84,4 @@ test('saved resume preview stores the generated PDF bytes and shares the native 
   assert.deepEqual(Uint8Array.from(atob(pdf.base64),ch=>ch.charCodeAt(0)),bytes);assert.match(pdf.sha256,/^[a-f0-9]{64}$/);assert.equal(file.state,'preview');assert.equal(pdf.documentRevision,1);
   await assert.rejects(()=>readAIApplyPDF('missing',{store}),/unavailable/);
   records.set('wrong',{state:'complete',format:'docx',bytes});await assert.rejects(()=>readAIApplyPDF('wrong',{store}),/unavailable/);
-});
-
-test('prompt navigation resolves the current Chrome tab route and keeps external pages and frames blocked',async()=>{
-  const browser=browserFixture();browser.runtime.id='test';const listeners=[];browser.runtime.onMessage={addListener:fn=>listeners.push(fn)};
-  let current='chrome-extension://test/options.html#/settings/prompts',calls=0;browser.tabs={get:async()=>({url:current})};
-  configurePromptSettingsBridge({browser,dispatch:async(operation,payload,sender)=>{calls++;assert.equal(sender.url,current);return {library:{selectedId:'focused'}};}});
-  const sender={id:'test',url:'chrome-extension://test/options.html#/settings/other',frameId:0,tab:{id:7}},message={version:1,requestId:'navigation-test',operation:'PROMPT_SETTINGS',payload:{},settingsRoute:'#/settings/prompts'};
-  const request=source=>new Promise(resolve=>{if(!listeners[0](message,source,resolve))resolve(null);});
-  assert.equal((await request(sender)).ok,true);assert.equal(calls,1);
-  current='chrome-extension://test/options.html#/dashboard';assert.equal((await request(sender)).ok,false);assert.equal(calls,1);
-  assert.equal(await request({...sender,frameId:1}),null);assert.equal(await request({...sender,url:'https://example.test/options.html#/settings/prompts'}),null);
-  assert.equal(await request({...sender,url:'chrome-extension://test/options.html#/settings/prompts'}),null,'Normal prompt documents use the existing scoped coordinator');
-});
-
-test('Profile requests after SPA navigation use the current trusted Chrome route for reads and saves',async()=>{
-  const browser=browserFixture();browser.runtime.id='test';const listeners=[],calls=[];browser.runtime.onMessage={addListener:fn=>listeners.push(fn)};
-  let route='chrome-extension://test/options.html#/settings/profile';browser.tabs={get:async()=>({url:route})};
-  configurePromptSettingsBridge({browser,dispatch:async(operation,payload,sender)=>{calls.push({operation,payload,url:sender.url});return{candidate:{id:'single-profile'}};}});
-  const sender={id:'test',url:'chrome-extension://test/options.html#/dashboard',frameId:0,tab:{id:7}},base={version:1,requestId:'profile-route',settingsRoute:'#/settings/profile'};
-  const request=(operation,payload={},source=sender)=>new Promise(resolve=>{if(!listeners[0]({...base,operation,payload},source,resolve))resolve(null);});
-  assert.equal((await request('PROFILE_STATE')).result.candidate.id,'single-profile');
-  assert.equal((await request('PROFILE_SAVE',{expectedProfile:{},profile:{}})).ok,true);assert.equal(calls.length,2);assert.equal(calls[1].url,route);
-  route='chrome-extension://test/options.html#/settings/ai/prompt';assert.equal((await request('PROFILE_SAVE')).ok,false);assert.equal(calls.length,2);
-  assert.equal(await request('PROFILE_STATE',{}, {...sender,frameId:2}),null);
-  assert.equal(await request('PROFILE_STATE',{}, {...sender,url:'https://example.test/options.html#/settings/profile'}),null);
 });

@@ -1,26 +1,17 @@
 import { createGenerationStore } from './generation-store.mjs';
 import { createQueueStore } from '../../modules/job-queue/queue-store.mjs';
-import { generationPrompt, isChatGPTUnlinkedPage, providerHome, providerUrl, runMarker, runningPhases, validateGeneration } from '../../modules/document-generation/generation-data.mjs';
+import { generationInstructions, isChatGPTUnlinkedPage, providerHome, providerUrl, runMarker, runningPhases, validateGeneration } from '../../modules/document-generation/generation-data.mjs';
 import { providerTabs, inspectProviderTab, firstIdleProviderTab, focusProviderTab, tabUrl, tabDocument,
   providerAdapterScripts, chatGPTReservations, selectChatGPTTab, navigateIdleChatGPTTab, chatGPTReplyTimeout } from '../../platform/provider-chat/ai-tabs.mjs';
 import { requestChatUrl } from '../../platform/provider-chat/saved-chat.mjs';
 import { generationDiagnostics } from '../../modules/document-generation/generation-diagnostics.mjs';
 import { readDocumentSettings,readDocumentDeliverySettings, RESUME_TAB_OPTIONS } from '../../modules/document-generation/document-settings.mjs';
-import { jobCleanupPrompt, validateJobCleanup } from '../../modules/job-capture/job-cleanup.mjs';
 import { createJobQueue, applyGeneratedJobMetadata } from '../../modules/job-queue/job-queue.mjs';
-import { readJobAnalysisSetting } from '../../modules/job-capture/job-analysis-settings.mjs';
 import {readWritingPrompts} from '../../modules/prompt-library/writing-prompts.mjs';
 import {aiClipboard} from '../../platform/chrome/ai-clipboard.js';
 import {DOCUMENT_CONTRACT_VERSION} from '../../modules/document-generation/document-contract.mjs';
-import {selectedDocumentSettings,sameGenerationSelection} from '../../modules/document-generation/generation-selection.mjs';
+import {newGenerationSettings,retiredJobGeneration,sameGenerationSelection} from '../../modules/document-generation/generation-selection.mjs';
 import {manualRetrievalContext,validateManualRetrieval} from '../../modules/document-generation/manual-documents.mjs';
-
-async function saveCapturedJob(run, result) {
-  const queue = createJobQueue();
-  try { await queue.completeCapture(run.jobId,{...run.job.input,job:{...result,tabId:run.job.input.job.tabId}},
-    {runId:run.id,sourceUrl:run.url,expectedUpdatedAt:run.job.updatedAt}); }
-  finally {queue.dispose();}
-}
 
 const summary = ({ job, prompt, raw, result, captureBoundaries, manualPrompt, manualAnswer, initialClipboardHash, promptCopied, ...run }) => run;
 const needsHome = run => !run.url && !run.sendIntentAt && !run.usesExistingTab;
@@ -44,7 +35,7 @@ function hasPostedGenerationPrompt(provider,run){
   return Boolean(adapter?.answer(run).user);
 }
 export function createGenerationService({ browser = chrome, store = createGenerationStore(), jobs = createQueueStore(),
-  now = Date.now, uuid = () => crypto.randomUUID(), trackingTimeoutMs = 4000, onComplete = () => {}, onTabClosed = () => {}, saveCapture = saveCapturedJob,readResumePrompt=async job=>job.input.prompt||'',clipboard=(operation,text)=>aiClipboard(operation,text,browser) } = {}) {
+  now = Date.now, uuid = () => crypto.randomUUID(), trackingTimeoutMs = 4000, onComplete = () => {}, onTabClosed = () => {}, readResumePrompt=async job=>job.input.prompt||'',clipboard=(operation,text)=>aiClipboard(operation,text,browser) } = {}) {
   const notify = () => { void browser.runtime.sendMessage({ type: 'generation.changed' }).catch(() => {}); };
   const get = async id => store.get ? store.get(id) : (await store.read()).runs.find(run => run.id === id);
   const summaries = async () => store.summaries ? store.summaries() : (await store.read()).runs.map(summary);
@@ -54,11 +45,11 @@ export function createGenerationService({ browser = chrome, store = createGenera
   const recovering = new Map(), recoveryAttempts = new Map();
   const finalizing = new Map();
   let disposed = false;
-  const tracked = run => run && runningPhases.includes(run.phase);
-  const deepseekActive = run => run?.provider === 'deepseek' && [...runningPhases, 'validating'].includes(run.phase);
+  const tracked = run => run && !retiredJobGeneration(run) && runningPhases.includes(run.phase);
+  const deepseekActive = run => run?.provider === 'deepseek' && !retiredJobGeneration(run) && [...runningPhases, 'validating'].includes(run.phase);
   const deepseekAtLimit = (runs, id, limit = 1) => {
     const others = runs.filter(run => run.id !== id && deepseekActive(run));
-    return others.length >= limit || others.some(run => run.kind === 'job-cleanup');
+    return others.length >= limit;
   };
   const deepseekLimitMessage = 'DeepSeek has reached its active job limit. Finish or stop tracking an active job before starting another.';
   async function bounded(operation, timeoutMs = trackingTimeoutMs) {
@@ -167,7 +158,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
     const { runs } = await store.read();
     if (needsDeepSeekSlot(run) && deepseekAtLimit(runs, id, run.deepseekTabLimit)) throw new Error(deepseekLimitMessage);
     const chatgpt = provider === 'chatgpt';
-    const allowDraft = chatgpt && run.kind !== 'job-cleanup';
+    const allowDraft = chatgpt;
     const reservations = chatgpt ? await chatGPTReservations(browser, runs, run.id) : null;
     const otherRuns = runs.filter(item => item.id !== run.id && [...runningPhases, 'validating'].includes(item.phase));
     const reserved = reservations?.tabs || new Set(otherRuns.map(item => item.tabId));
@@ -300,30 +291,33 @@ export function createGenerationService({ browser = chrome, store = createGenera
   }
   async function copyPrompt(jobId) {
     const job=await availableJob(jobId);
-    if(job.capturePending)throw Error('Finish AI job cleanup before copying the document prompt.');
-    const documentSettings=selectedDocumentSettings(job,await readDocumentSettings(browser)),writing=await readWritingPrompts(browser);
+    if(job.capturePending)throw Error('Save the captured job details before copying the document prompt.');
+    const documentSettings=newGenerationSettings(job,await readDocumentSettings(browser)),writing=await readWritingPrompts(browser);
     const promptJob=await documentPromptJob(job);
-    await clipboard('write',generationPrompt(promptJob,null,documentSettings,writing));
+    await clipboard('write',generationInstructions(promptJob,documentSettings,writing));
     return {copied:true};
   }
-  async function start(jobId, provider, {kind = 'documents', tabLimit} = {}) {
+  async function start(jobId, provider, {tabLimit} = {}) {
     if (!providerHome(provider)) throw new Error('Choose ChatGPT or DeepSeek.');
-    const deepseekTabLimit = provider === 'deepseek' && kind === 'documents' && RESUME_TAB_OPTIONS.includes(tabLimit) ? tabLimit : 1;
+    const deepseekTabLimit = provider === 'deepseek' && RESUME_TAB_OPTIONS.includes(tabLimit) ? tabLimit : 1;
     const job = await availableJob(jobId), id = uuid();
-    const documentSettings = kind==='documents'?selectedDocumentSettings(job,await readDocumentSettings(browser)):await readDocumentSettings(browser);
-    const reusable=run=>kind!=='documents'||!['complete','invalid','stopped','attention'].includes(run.phase)||sameGenerationSelection(run.documentSettings,documentSettings);
-    const existing = (await store.read()).runs.findLast(run => run.jobId === jobId && (run.kind || 'documents') === kind);
+    if (job.capturePending) throw new Error('Save the captured job details before generating documents.');
+    const documentSettings = newGenerationSettings(job,await readDocumentSettings(browser));
+    const reusable=run=>!retiredJobGeneration(run)&&(!['complete','invalid','stopped','attention'].includes(run.phase)||sameGenerationSelection(run.documentSettings,documentSettings));
+    const jobRun=run=>run.jobId===jobId&&(!run.kind||run.kind==='documents');
+    const existing = (await store.read()).runs.findLast(jobRun);
     if (existing&&reusable(existing)) return open(existing.id);
-    if (kind === 'job-cleanup' && !await readJobAnalysisSetting(browser)) throw new Error('Enable “Let AI analyze the job” in Chat settings before starting a new AI capture.');
-    if (kind === 'job-cleanup' ? !job.capturePending : job.capturePending) throw new Error('Finish AI job cleanup before generating documents.');
     // A new run owns its preferences even if Settings changes before its reply.
     const writingPrompts=await readWritingPrompts(browser);
-    const promptJob=kind==='documents'?await documentPromptJob(job):job;
+    const promptJob=await documentPromptJob(job);
     const { value } = await store.change(state => {
-      const previous = state.runs.findLast(run => run.jobId === jobId && (run.kind || 'documents') === kind);
+      const previous = state.runs.findLast(jobRun);
       if (previous&&reusable(previous)) return { run: previous, created: false };
       if (provider === 'deepseek' && deepseekAtLimit(state.runs, id, deepseekTabLimit)) throw new Error(deepseekLimitMessage);
-      const run = { id, jobId, kind, provider, documentSettings,...kind==='documents'?{selectedModules:[...documentSettings.selectedModules]}:{}, enrichJob:false,...kind==='documents'?{documentContractVersion:DOCUMENT_CONTRACT_VERSION}:{}, outputFormat:kind==='documents'?'combined-json':provider==='chatgpt'?'json-code-block':null, inputSnapshot:structuredClone(promptJob.input), job: structuredClone(promptJob), prompt: kind === 'job-cleanup' ? jobCleanupPrompt(job,id) : generationPrompt(promptJob, id, documentSettings,writingPrompts), phase: 'opening',
+      const run = { id, jobId, kind:'documents', provider, documentSettings, selectedModules:[...documentSettings.selectedModules],
+        enrichJob:false, documentContractVersion:DOCUMENT_CONTRACT_VERSION, outputFormat:'combined-json',
+        inputSnapshot:structuredClone(promptJob.input), job:structuredClone(promptJob),
+        prompt:generationInstructions(promptJob,documentSettings,writingPrompts), phase:'opening',
         ...(deepseekTabLimit > 1 ? { deepseekTabLimit } : {}),
         tabId: null, url: providerUrl(requestChatUrl(job), provider, true),
         createdAt: now(), updatedAt: now(), lastSeenAt: null, sendIntentAt: null };
@@ -336,6 +330,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
   async function open(id, resume = false) {
     let run = await get(id);
     if (!run) throw new Error('This generation no longer exists.');
+    if (retiredJobGeneration(run)) throw new Error('This run used retired JD analysis. Choose Generate documents to continue.');
     if (resume && unboundComposerRetry(run)) return summary(await provision(run));
     await availableJob(run.jobId);
     if (!resume && run.phase === 'opening' && run.tabId == null) return summary(run);
@@ -349,6 +344,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
   async function attach(id, actorId, sender) {
     const run = await get(id);
     if (!run || !validSender(sender, run) || !await owned(run) || typeof actorId !== 'string' || !/^[\w-]{1,100}$/.test(actorId)) throw new Error('Unrecognized generation tab.');
+    if (retiredJobGeneration(run)) return { done: true };
     await availableJob(run.jobId);
     if (['complete', 'invalid', 'stopped', 'validating'].includes(run.phase) || run.code === 'single-tab-paused') return { done: true };
     const tab = await browser.tabs.get(run.tabId);
@@ -381,6 +377,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
   async function event(id, actorId, data, sender) {
     const original = await get(id);
     if (!original || !validSender(sender, original) || !await owned(original) || original.documentId !== sender.documentId || original.actorId !== actorId) throw new Error('The generation page changed.');
+    if (retiredJobGeneration(original)) return { stopped: true, granted: false };
     await availableJob(original.jobId);
     // Chrome may retain the document's original sender.url after an SPA pushState.
     // Check the browser's current top-level URL as well as the bound document/actor.
@@ -430,7 +427,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
         if (!owns(run)) return unsent && run.phase === 'stopped' ? release : null;
         if (moved) return {...release, phase: 'attention', code: 'navigated', error: 'The AI tab moved away from the saved conversation. Return to it and use Resume.'};
         const details = {...diagnosticUpdate(data.diagnostics), ...(url ? {url} : {})};
-        if (mismatch && !run.composerRetried && run.kind !== 'job-cleanup') {
+        if (mismatch && !run.composerRetried) {
           retry = true;
           return {...release, ...details, composerRetried: true, phase: 'opening', tabId: null, documentId: null, actorId: null,
             lastSeenAt: null, newChatPending: false, trackingState: null, code: '', error: ''};
@@ -467,8 +464,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
     } else if (data.kind === 'result') {
       const sameTemporaryChat = !original.url && canCaptureWithoutLink && original.sendDocumentId === sender.documentId &&
         (data.diagnostics?.userMatched === true ||
-          data.diagnostics?.receiptMatched === true && (original.clickConfirmedAt || original.diagnostics?.dispatched) ||
-          original.kind === 'job-cleanup' && data.diagnostics?.responseMatched === true);
+          data.diagnostics?.receiptMatched === true && (original.clickConfirmedAt || original.diagnostics?.dispatched));
       if (!original.sendIntentAt || !original.submittedAt || (!url && !sameTemporaryChat) ||
           typeof data.raw !== 'string' || !data.raw.trim() || data.raw.length > 500000) {
         throw new Error('No complete reply is bound to this run.');
@@ -485,14 +481,13 @@ export function createGenerationService({ browser = chrome, store = createGenera
   }
   async function finalizeResult(id) {
     const run = await get(id);
-    if (run?.phase !== 'validating') return;
+    if (run?.phase !== 'validating' || retiredJobGeneration(run)) return;
     let result, error, rejection, updatedJob, completedNow = false;
     try {
-      result = run.kind === 'job-cleanup' ? validateJobCleanup(run.raw,run.job,run.id) : validateGeneration(run.raw, run.job, run.id, run.outputFormat, {...run.documentSettings,...run.selectedModules?{selectedModules:run.selectedModules}:{}}, {
+      result = validateGeneration(run.raw, run.job, run.id, run.outputFormat, {...run.documentSettings,...run.selectedModules?{selectedModules:run.selectedModules}:{}}, {
         requireJob: run.enrichJob === true, contractVersion: run.documentContractVersion, repairTrailingBrace: true,
       });
-      if (run.kind === 'job-cleanup') await saveCapture(run,result);
-      else if (result.job) {
+      if (result.job) {
         const saved = await jobs.change(state => applyGeneratedJobMetadata(state, run, result.job, now()));
         updatedJob = saved.value;
         if (typeof BroadcastChannel === 'function') { const channel = new BroadcastChannel('ai-agent-resume-queue'); channel.postMessage('changed'); channel.close(); }
@@ -501,15 +496,14 @@ export function createGenerationService({ browser = chrome, store = createGenera
     const saved = await patch(id, current => {
       if (current.phase !== 'validating') return null;
       completedNow = !error;
-      const needsDelivery = completedNow && current.kind !== 'job-cleanup' &&
-        (!current.downloads || (current.captureRevision || 0) > (current.downloads.captureRevision || 0));
+      const needsDelivery = completedNow && (!current.downloads || (current.captureRevision || 0) > (current.downloads.captureRevision || 0));
       return { phase: error ? 'invalid' : 'complete', trackingState: null, result: result || null,
         ...(needsDelivery ? {downloads: {state: 'pending', captureRevision: current.captureRevision || 0, files: [], errors: []}} : {}),
         ...(updatedJob ? { job: updatedJob, jobDetailsUpdatedAt: updatedJob.jobDetailsUpdatedAt } : {}), error: error || '', rejected:!!rejection, finishedAt: now() };
     });
     // Post-capture actions cannot change document validity or delay the reply
     // acknowledgment. The consumer owns its persistent duplicate-download guard.
-    if (completedNow && run.kind !== 'job-cleanup') void Promise.resolve().then(() => onComplete(saved)).catch(() => {});
+    if (completedNow) void Promise.resolve().then(() => onComplete(saved)).catch(() => {});
   }
   async function trackingState(run, value) {
     let changed = false;
@@ -612,9 +606,11 @@ export function createGenerationService({ browser = chrome, store = createGenera
   }
   async function list({ health: checkHealth = false } = {}) {
     const runs = await summaries();
+    const retired = runs.filter(run => retiredJobGeneration(run) && !['complete','invalid','stopped'].includes(run.phase));
+    for (const run of retired) await stop(run.id);
     for (const run of runs) if (run.phase === 'validating') await finalize(run.id);
     if (checkHealth) await health();
-    return (checkHealth || runs.some(run=>run.phase==='validating') ? await summaries() : runs).filter(run => run.kind !== 'document-export');
+    return (checkHealth || retired.length || runs.some(run=>run.phase==='validating') ? await summaries() : runs).filter(run => run.kind !== 'document-export');
   }
   async function reconnect({chatGPTOnly = false} = {}) {
     await list();
@@ -627,7 +623,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
       for(let index=0;index<state.runs.length;index++){const run=state.runs[index];if((!chatGPTOnly||run.provider==='chatgpt')&&(run.manualPrompt||run.manualAnswer)&&!['complete','invalid','stopped'].includes(run.phase)){const {manualPrompt,manualAnswer,initialClipboardHash,promptCopied,...current}=run;state.runs[index]={...current,phase:'attention',code:'retired-copy-mode',error:'This run used a retired copy mode. Use Resume to continue in its saved chat.',updatedAt:now()};}}
     });
     if (!chatGPTOnly) await reconnectDeepseek();
-    const retries = (await summaries()).filter(unboundComposerRetry);
+    const retries = (await summaries()).filter(run => !retiredJobGeneration(run) && unboundComposerRetry(run));
     await Promise.all(retries.map(run => provision(run).catch(() => {})));
     await health({ force: true, prepare: true, ...(chatGPTOnly ? {provider: 'chatgpt'} : {}) });
   }
@@ -677,13 +673,14 @@ export function createGenerationService({ browser = chrome, store = createGenera
   async function refetch(id) {
     const run=await get(id);
     if(!run) throw new Error('This generation no longer exists.');
+    if(retiredJobGeneration(run)) throw new Error('This run used retired JD analysis. Choose Generate documents to continue.');
     if(!run.sendIntentAt) throw new Error('No submission attempt was recorded. Open the AI tab and use Resume to prepare this job first.');
     // Reveal the bound conversation even when another queued run prevents a
     // fresh capture. Opening the chat must not resend or mutate this request.
     const linkedTab=run.tabId!=null?await browser.tabs.get(run.tabId).catch(()=>null):null;
     if(linkedTab&&providerUrl(tabUrl(linkedTab),run.provider,true)===(providerUrl(run.url,run.provider,true)||providerHome(run.provider)))await focusProviderTab(linkedTab,browser);
     const runs=(await store.read()).runs;
-    if(runs.some(other=>other.id!==id&&(runningPhases.includes(other.phase)||other.phase==='validating'))) throw new Error('Wait for the automatic queue to finish before fetching this result again.');
+    if(runs.some(other=>other.id!==id&&!retiredJobGeneration(other)&&(runningPhases.includes(other.phase)||other.phase==='validating'))) throw new Error('Wait for the automatic queue to finish before fetching this result again.');
     const captureBoundaries=runs.filter(other=>other.id!==id&&other.url===run.url&&other.createdAt>run.createdAt&&other.sendIntentAt&&other.prompt).map(other=>other.prompt);
     const currentJob=await availableJob(run.jobId);
     const sameJob=['company','role','description','url'].every(key=>currentJob.input?.job?.[key]===run.job.input?.job?.[key]);
@@ -708,7 +705,7 @@ export function createGenerationService({ browser = chrome, store = createGenera
     if (affected.length) await onTabClosed();
   }).catch(() => {}); };
   browser.tabs.onUpdated.addListener(onUpdated); browser.tabs.onRemoved.addListener(onRemoved); browser.tabs.onActivated?.addListener(onActivated);
-  return { start, copyPrompt, importResult, startCapture:(jobId,provider)=>start(jobId,provider,{kind:'job-cleanup'}),open, refetch, attach, event, list, reconnect, health, stop,
+  return { start, copyPrompt, importResult, open, refetch, attach, event, list, reconnect, health, stop,
     async read(id) { const run = await get(id); if (!run) throw new Error('Run not found.'); const { job, prompt, ...value } = run; return value; },
     dispose() { disposed = true; browser.tabs.onUpdated.removeListener(onUpdated); browser.tabs.onRemoved.removeListener(onRemoved); browser.tabs.onActivated?.removeListener(onActivated); } };
 }

@@ -13,16 +13,18 @@ const sample=finalDocumentStructure();
 sample.job={company:'Employer',title:'Engineer',description:job.input.job.description,applyUrl:job.input.job.url,salary:{min:0,max:0,currency:'USD',period:'year',sourceText:''}};
 sample.resume={company:'Employer',title:'Engineer',summary:'',skills:[],experience:[],education:[]};
 const labels=['job','resume','coverLetter'];
-for(let mask=1;mask<8;mask++)test(`generation selection ${mask}: exact keys, prompt isolation, schema and export`,async()=>{
+for(let mask=1;mask<8;mask++)test(`generation selection ${mask}: document prompts and saved reply compatibility`,async()=>{
   const selectedModules=labels.filter((_,index)=>mask&(1<<index));
   const settings=selectedDocumentSettings(null,{selectedModules,formats:['json']});
   selectedModules.push('changed-after-snapshot');
   const expected=Object.fromEntries(settings.selectedModules.map(key=>[key,sample[key]]));
+  const promptModules=settings.selectedModules.filter(key=>key!=='job');
+  if(!promptModules.length)promptModules.push('resume');
   const prompt=generationPrompt(job,'run',settings,{jdAnalysis:'JD_TEMPLATE',coverLetter:'LETTER_TEMPLATE'});
-  for(const [key,text] of [['job','JD_TEMPLATE'],['resume','RESUME_TEMPLATE'],['coverLetter','LETTER_TEMPLATE']])assert.equal(prompt.includes(text),settings.selectedModules.includes(key));
+  for(const [key,text] of [['job','JD_TEMPLATE'],['resume','RESUME_TEMPLATE'],['coverLetter','LETTER_TEMPLATE']])assert.equal(prompt.includes(text),promptModules.includes(key));
   assert.match(prompt,/ORIGINAL_JOB_DESCRIPTION/);
   assert.ok(prompt.includes('final output\nFINAL JSON STRUCTURE'));
-  assert.ok(prompt.includes(JSON.stringify(expectedStructure(settings.selectedModules),null,2)));
+  assert.ok(prompt.includes(JSON.stringify(expectedStructure(promptModules),null,2)));
   assert.ok(prompt.endsWith('==========\nCompany: Employer\nTitle: Engineer\nURL: https://example.test/job\nDescription:\n'+job.input.job.description));
   assert.doesNotMatch(prompt,/REQUEST INPUT|candidateProfile/);
   assert.match(prompt,/exactly ONE valid JSON object inside a single code block/);
@@ -30,8 +32,8 @@ for(let mask=1;mask<8;mask++)test(`generation selection ${mask}: exact keys, pro
   assert.ok(prompt.endsWith(instructions),'Copy preview and queued generation use the same assembly');
   assert.equal(prompt,instructions,'AI sends exactly the combined prompt without a prefixed payload');
   const tasks=[['job','Task 1 (JD)'],['resume','Task 2 (Resume)'],['coverLetter','Task 3 (Cover letter)']];
-  for(const [key,title] of tasks)assert.equal(instructions.includes(title),settings.selectedModules.includes(key));
-  assert.equal((instructions.match(/Task [123] \(/g)||[]).length,settings.selectedModules.length);
+  for(const [key,title] of tasks)assert.equal(instructions.includes(title),promptModules.includes(key));
+  assert.equal((instructions.match(/Task [123] \(/g)||[]).length,promptModules.length);
   const validate=value=>validateGeneration(JSON.stringify(value),job,'run','combined-json',settings,{contractVersion:DOCUMENT_CONTRACT_VERSION});
   const result=validate(expected);
   assert.deepEqual(validateGeneration('```json\n'+JSON.stringify(expected)+'\n```',job,'run','combined-json',settings,{contractVersion:DOCUMENT_CONTRACT_VERSION}).document,expected,'The single code block is accepted');

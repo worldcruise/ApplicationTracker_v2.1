@@ -7,7 +7,7 @@ import { emptyProfile, normalizeProfile, profileToStudio, studioToProfile } from
 import {withProfileResumeJSON} from '#runtime/studio/profile-resume-json.js';
 import { createProfileRepository } from '#runtime/studio/profile-repository.js';
 import { openStudioPreview } from '#runtime/studio/dock.js';
-import { openWebStudioPreview } from '#runtime/studio/web-preview.js';
+import { openDockStudioPreview } from '#runtime/studio/dock-preview.js';
 import {saveDefaultExportRoot} from '#runtime/studio/default-export-root.js';
 import {createQueueDirectoryStore} from '#runtime/studio/queue-export-folder.js';
 
@@ -148,13 +148,13 @@ test('SpeedyApply JSON import, duplicate replacement, and deletion preserve back
   assert.equal((await storage.get(`profile-backup:deleted:${imported.id}`))[`profile-backup:deleted:${imported.id}`].profile.contactData.email, 'new@example.test');
 });
 
-test('web Resume Studio opens without a side panel owner and preserves the candidate draft', async () => {
+test('opening Resume Studio preserves the candidate draft', async () => {
  const calls=[];const browser={runtime:{sendMessage:async request=>{calls.push(request);return{ok:true,result:{tabId:7}}}}};
  assert.deepEqual(await openStudioPreview(41,browser),{tabId:7});
  assert.equal(calls.length,1);assert.equal(calls[0].operation,'OPEN_STUDIO_PREVIEW');
- const input={browser:{windows:{get:async()=>({type:'normal'})}},windowId:41,sender:{tab:{windowId:41}},
+ const input={browser:{windows:{get:async id=>({type:id===41?'normal':'popup'})}},windowId:41,
  candidates:{bootstrap:async()=>({document:{candidate:{id:'one'}}})},drafts:{read:async()=>({draft:{id:'draft-1'}})},
  preview:{get:async()=>({draftId:null}),invalidate:async(id,state)=>{assert.equal(state.candidateId,'one');assert.equal(state.draftId,'draft-1')},open:async id=>({tabId:7,workspaceId:id})}};
- assert.deepEqual(await openWebStudioPreview(input),{tabId:7,workspaceId:'41'});
- await assert.rejects(openWebStudioPreview({...input,windowId:42}),/same Chrome window/);
+ assert.deepEqual(await openDockStudioPreview(input),{tabId:7,workspaceId:'41'});
+ await assert.rejects(openDockStudioPreview({...input,windowId:42}),/regular Chrome window/);
 });

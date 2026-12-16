@@ -21,7 +21,6 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (ui && message.type === 'generation.copy-prompt') task = () => generations.copyPrompt(message.jobId);
   if (ui && message.type === 'generation.batch-start') task = () => resumeBatch.start(message.candidateId, message.provider);
   if (ui && message.type === 'generation.batch-stop') task = () => resumeBatch.stop();
-  if (ui && message.type === 'generation.capture') task = () => generations.startCapture(message.jobId,message.provider);
   if (ui && message.type === 'generation.apply-urls') task = () => resolveApplicationUrls(message.tabId,message.sourceUrl);
   if (ui && message.type === 'generation.list') task = async () => {
     const runs = await generations.list({ health: message.health === true });

@@ -1,4 +1,5 @@
 import { runningPhases } from './generation-data.mjs';
+import { retiredJobGeneration } from './generation-selection.mjs';
 
 export function createGenerationClient({ browser = chrome, pollMs = 10000,
   schedule = setInterval, unschedule = clearInterval } = {}) {
@@ -37,9 +38,8 @@ export function createGenerationClient({ browser = chrome, pollMs = 10000,
   };
   browser.runtime.onMessage.addListener(onMessage);
   const ready = refresh(true);
-  return { ready, refresh, forJob: id => runs.findLast(run => run.jobId === id && (!run.kind || run.kind === 'documents')),
+  return { ready, refresh, forJob: id => runs.findLast(run => run.jobId === id && (!run.kind || run.kind === 'documents') && !retiredJobGeneration(run)),
     captures:()=>runs.filter(run=>run.kind === 'job-cleanup'),
-    async capture(jobId,provider) {const run=await call('capture',{jobId,provider});await refresh();return run;},
     applyUrls:(tabId,sourceUrl)=>call('apply-urls',{tabId,sourceUrl}),
     copyPrompt:jobId=>call('copy-prompt',{jobId}),
     async start(jobId, provider) { const run = await call('start', { jobId, provider }); await refresh(); return run; },

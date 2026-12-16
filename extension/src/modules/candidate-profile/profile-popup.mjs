@@ -2,7 +2,8 @@ import {mountAutofillProfile} from './profile-editor.mjs';
 const token=new URL(location.href).searchParams.get('token');
 async function request(action,payload={}){
   const response=await chrome.runtime.sendMessage({type:'ai-apply.tools',payload:{action,...payload}});
-  if(!response?.ok)throw Error(response?.error||'Profile could not connect.');return response.value;
+  if(!response?.ok)throw Object.assign(Error(response?.error||'Profile could not connect.'),{code:response?.code});
+  return response.value;
 }
 function close(){parent.postMessage({type:'tracker.profile.close',token},'*');}
 const theme=(await chrome.storage.local.get('ui-theme:v1'))['ui-theme:v1'];if(theme)document.documentElement.dataset.theme=theme;

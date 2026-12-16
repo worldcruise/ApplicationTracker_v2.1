@@ -1,5 +1,6 @@
 import {normalizeExperienceSentences} from '../resume-studio/experience-text.mjs';
 import {isJobReady} from './job-readiness.mjs';
+import {capturedJobDetails} from '../job-capture/job-posting-details.mjs';
 
 // The template is a projection of the existing queue, never another database.
 export function aiProfile(candidate) {
@@ -17,7 +18,8 @@ export function aiProfile(candidate) {
   return {id:candidate.id,data,filename:candidate.originalFilename||'Current resume',isExample:false,createdAt:Date.parse(candidate.createdAt)||0};
 }
 export function aiJob(record,profile,index=0) {
-  const extra=record.aiApply||{},job={...extra.input?.job,company:record.company,role:record.role,url:record.url,description:record.description,salary:record.salary||''};
+  const extra=record.aiApply||{},job={...extra.input?.job,...capturedJobDetails(record),
+    company:record.company,role:record.role,url:record.url,description:record.description,salary:record.salary||''};
   if(job.salary!==extra.input?.job?.salary){delete job.salaryDetails;job.salarySource='user';job.salaryEvidence='';job.salaryBasis='';}
   let resume=null;
   if(record.resume){try{resume=JSON.parse(record.resume.cvJsonRaw);}catch{/* The existing record remains untouched. */}}
