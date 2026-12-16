@@ -139,9 +139,7 @@ function documentJob(evidence) {
   const applicationUrl = (originals.length===1 ? originals[0] : '') ||
     cleanApplicationUrl(primary?.applicationUrl,evidence.url) || cleanApplicationUrl(secondary?.applicationUrl,evidence.url) ||
     (applyLinks.length===1 ? applyLinks[0] : '');
-  const details = capturedJobDetails({ applicationUrl, employmentType,
-    requiredExperience:primary?.requiredExperience || secondary?.requiredExperience || fromDescription.requiredExperience,
-    requiredSkills:primary?.requiredSkills?.length ? primary.requiredSkills : secondary?.requiredSkills?.length ? secondary.requiredSkills : fromDescription.requiredSkills });
+  const details = capturedJobDetails({ applicationUrl, employmentType });
   const provenance = { company: !company ? { kind: 'missing' } : { kind: !domCompany(evidence.company) && companyText(primary?.company) ? 'structured' : 'page',
     source: !domCompany(evidence.company) && companyText(primary?.company) ? structuredSource : 'Page metadata or DOM' },
     role: !role ? { kind: 'missing' } : { kind: roleKind, source: roleKind === 'structured' ? structuredSource : 'Page metadata or DOM' } };
@@ -160,6 +158,6 @@ export function extractJobFromEvidence(capture) {
   const fields = {company:job.company,role:job.role,url:jobright?job.originalPostingUrl:pageUrl,description:job.description,
     salary:job.salary,...capturedJobDetails(job)};
   return {fields,...(jobright?{pageUrl}:{}),source:job.source,provenance:job.provenance,cleanupEvidence:{context:job.cleanupContext},
-    missing:Object.keys(fields).filter(key=>Array.isArray(fields[key]) ? !fields[key].length : !fields[key]),
+    missing:Object.keys(fields).filter(key=>!fields[key]),
     blockedFrames:(capture.blockedFrames || []).length};
 }

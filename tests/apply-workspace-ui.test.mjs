@@ -24,6 +24,12 @@ test('webpage matching selects a prepared job, omits unprepared jobs, and respec
   view.select('a');view.render(state);assert.equal(view.selected().id,'a','A manual choice stays selected on the same webpage');
   view.render({...state,currentTabUrl:'https://employer.test/a'});assert.equal(view.selected().id,'a');
   view.render({...state,currentTabUrl:'https://employer.test/b'});assert.equal(view.selected().id,'b');
+  b.input.candidateId=state.candidate.id;
+  b.input.job.sourceUrl='https://jobright.ai/jobs/info/b';
+  view.render({...state,currentTabUrl:'https://employer.test/a'});assert.equal(view.selected().id,'a');
+  view.render({...state,currentTabUrl:'https://jobright.ai/jobs/info/b?displaySource=search&imp_id=other'});
+  assert.equal(view.selected().id,'b');
+  assert.equal(root.querySelector('.apply-context > :first-child').textContent,'On this page');
 });
 
 test('autofill header permits retries and switching from a previous application',()=>{

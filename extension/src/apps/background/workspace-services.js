@@ -1,5 +1,5 @@
 import { createApplicationRepository } from '../../services/records/application-repository.js';
-import { createDockRecordsService, DOCK_RECORD_OPERATIONS } from '../../services/records/dock-records-service.js';
+import { createDockRecordsService, DOCK_RECORD_OPERATIONS, JOBRIGHT_RECORD_OPERATIONS } from '../../services/records/dock-records-service.js';
 import { configureMeetingWorkflow } from '../../services/records/meeting-workflow-service.js';
 import { configureDockApplyLifecycle, createDockApplyService, DOCK_APPLY_OPERATIONS } from '../../services/apply/dock-apply-service.js';
 import { createSingleProfileService, PROFILE_OPERATIONS } from '../../services/profile/single-profile-service.js';
@@ -14,6 +14,8 @@ export function configureWorkspaceServices({ browser, storage, profiles, drafts,
   const applicationRepository = createApplicationRepository(browser.storage.local);
   const records = createDockRecordsService({
     ...recordDocuments, browser, storage, profiles, drafts, prompts, applicationRepository,
+    readCloudRecords: readCloudRecords && (() => withRequestDeadline(readCloudRecords(), 7500,
+      'Supabase did not respond while checking for duplicate companies.')),
   });
   const profile = createSingleProfileService({ profiles, parseResume, renderResume });
   let apply;
@@ -31,6 +33,9 @@ export function configureWorkspaceServices({ browser, storage, profiles, drafts,
     }
     const nativeDock = isNativeDockSender(sender, browser);
     const dock = trustedWorkspace || nativeDock;
+    if (nativeDock && JOBRIGHT_RECORD_OPERATIONS.includes(operation)) {
+      return payload => records.handle(operation, payload, sender);
+    }
     if (DOCK_RECORD_OPERATIONS.includes(operation)) {
       const preview = previewOperations.has(operation) && (studioPreview || isSubmittedPreviewSender(sender, browser));
       if (dock || preview) return async payload => {

@@ -1,5 +1,5 @@
-export const DASHBOARD_OPERATIONS = new Set(['DASHBOARD_STATE', 'OPEN_STUDIO_PREVIEW', ...DOCK_RECORD_OPERATIONS, ...DOCK_APPLY_OPERATIONS]);
-import { DOCK_RECORD_OPERATIONS } from '../../services/records/dock-records-service.js';
+export const DASHBOARD_OPERATIONS = new Set(['DASHBOARD_STATE', 'OPEN_STUDIO_PREVIEW', ...DOCK_RECORD_OPERATIONS, ...DOCK_APPLY_OPERATIONS, ...JOBRIGHT_RECORD_OPERATIONS]);
+import { DOCK_RECORD_OPERATIONS, JOBRIGHT_RECORD_OPERATIONS } from '../../services/records/dock-records-service.js';
 import { DOCK_APPLY_OPERATIONS } from '../../services/apply/dock-apply-service.js';
 
 export { isNativeDockSender } from './settings-access.js';

@@ -19,6 +19,8 @@ import { readDocumentSettings, readDocumentDeliverySettings, DOCUMENT_SETTINGS_K
 import { cleanupInput,isHiringCafe } from '../job-capture/job-cleanup.mjs';
 import { capturedJobDetails } from '../job-capture/job-posting-details.mjs';
 import { cleanApplicationUrl, cleanJobUrl } from '../job-capture/job-url.js';
+import { canonicalJobrightPostingUrl } from '../job-capture/jobright-job.js';
+import { hostMatches } from '../job-capture/job-boards.js';
 import { companyMonogram, createApplyJobs } from '../autofill/apply-jobs.mjs';
 import { batchActiveJobIds, batchKey } from '../../services/documents/resume-batch.mjs';
 import { importJobCsv } from '../record-transfer/job-csv.mjs';
@@ -125,8 +127,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   };
   chrome.tabs.onRemoved.addListener(releaseTabDraft);
   const jobFields = { company: '#job-company', role: '#job-title', url: '#job-url', description: '#job-description',
-    applicationUrl:'#job-application-url', salary:'#job-salary', employmentType:'#job-employment-type',
-    requiredExperience:'#job-required-experience', requiredSkills:'#job-required-skills' };
+    applicationUrl:'#job-application-url', salary:'#job-salary', employmentType:'#job-employment-type' };
   const jobDraft = () => Object.fromEntries(Object.entries(jobFields).map(([key, selector]) => [key, q(selector).value]));
   const status = text => { q('#workspace-status').textContent = text; q('.queue-bar').title = text; };
   const candidateId = () => savedProfile?.id || '';
@@ -394,11 +395,13 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   }
   function renderCurrentJob() {
     const button = q('#capture-current-job');
-    button.hidden = !canCaptureCurrentJob();
-    const busy = pendingActions.has('add') || Boolean(reading) || currentTabBusy;
-    button.disabled = busy || button.hidden;
+    const saved = initialized && canonicalJobrightPostingUrl(currentTabUrl) && jobUrlInList(currentTabUrl, candidateId(), requests);
+    button.hidden = !saved && !canCaptureCurrentJob();
+    const busy = !saved && !button.hidden && (pendingActions.has('add') || Boolean(reading) || currentTabBusy);
+    button.disabled = Boolean(saved) || busy || button.hidden;
     button.setAttribute('aria-busy', String(busy));
-    q('#capture-current-job-label').textContent = pendingActions.has('add')
+    button.title = saved ? '' : 'Read this page and save the job';
+    q('#capture-current-job-label').textContent = saved ? 'Already in Job Queues' : pendingActions.has('add')
       ? reading?.phase === 'permission' ? 'Allow website access…' : reading ? 'Reading job…' : 'Saving job…'
       : 'Add This Job in One Click';
   }
@@ -411,6 +414,8 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   q('#capture-current-job').addEventListener('click', () => {
     if (!canCaptureCurrentJob() || reading || currentTabBusy || pendingActions.has('add')) return;
     const tabId = currentTabId, url = currentTabUrl;
+    const sourceUrl = canonicalJobrightPostingUrl(url);
+    const source = sourceUrl ? { sourceUrl } : {};
     const input = structuredClone({ candidateId: candidateId(), profile: profile(), tailor: true,
       resumeTemplate: q('#resume-template').value, promptTemplate: q('#prompt-template').value,
       prompt: prompts[q('#prompt-template').value].text });
@@ -421,7 +426,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       q('#queue-notice').hidden = true; clearTimeout(noticeTimer);
       const applyUrl = extracted.applicationUrl || extracted.cleanupEvidence?.applyUrls?.[0];
       const jobright=/(^|\.)jobright\.ai$/i.test(new URL(url).hostname);
-      manualJob.open({ ...input, job: { ...extracted, url: jobright ? extracted.url || '' : isHiringCafe(url) ? applyUrl || '' : url, tabId } }, options, reason);
+      manualJob.open({ ...input, job: { ...extracted, ...source, url: jobright ? extracted.url || '' : isHiringCafe(url) ? applyUrl || '' : url, tabId } }, options, reason);
     };
     void perform(async () => {
       try {
@@ -451,7 +456,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
         }
         // Use the freshly read page, never a manually entered URL or another tab's draft.
         input.job = { company: fields.company?.trim() || '', role: fields.role?.trim() || '',
-          url: fields.url, description: fields.description.trim(), ...capturedJobDetails(fields),
+          url: fields.url, description: fields.description.trim(), ...capturedJobDetails(fields), ...source,
           ...(fields.salary?.trim() ? {salary:fields.salary.trim()} : {}),tabId, provenance: response.provenance };
         const directUrl = input.job.applicationUrl;
         let applyUrls = directUrl && (!isHiringCafe(url) || !isHiringCafe(directUrl)) ? [directUrl] : [];
@@ -521,7 +526,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       for (const [key, selector] of Object.entries(jobFields)) {
         q(selector).value = draft?.[key] || ''; q(selector).setCustomValidity('');
       }
-      q('#captured-job-details').open = Boolean(draft?.applicationUrl || draft?.salary || draft?.employmentType || draft?.requiredExperience || draft?.requiredSkills);
+      q('#captured-job-details').open = Boolean(draft?.applicationUrl || draft?.salary || draft?.employmentType);
     }
     if (!manualUrls.has(currentTabId) && /^https?:\/\//i.test(url || '')) {
       q('#job-url').value = url;
@@ -573,8 +578,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       const merged = {...current};
       let filled=0;
       for (const [key,selector] of Object.entries(jobFields)) {
-        const field = response.fields?.[key];
-        const value = Array.isArray(field) ? field.join('\n') : field;
+        const value = response.fields?.[key];
         if ((!value && !(key==='url' && response.pageUrl)) || current[key]!==request.before[key]) continue;
         merged[key] = value; filled++;
         if (active) { q(selector).value=value; q(selector).setCustomValidity(''); }
@@ -588,7 +592,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
         }
       }
       jobDrafts.set(request.tabId,merged);
-      if (active && ['applicationUrl','salary','employmentType','requiredExperience','requiredSkills'].some(key=>merged[key])) {
+      if (active && ['applicationUrl','salary','employmentType'].some(key=>merged[key])) {
         q('#captured-job-details').open = true;
       }
       if (active) renderCurrentJob();
@@ -684,8 +688,6 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     if (input.job.salary) metadata.push(['Salary / Compensation',input.job.salary],['Salary source',input.job.salarySource === 'estimated' ? 'AI estimate (not listed)' : input.job.salarySource === 'listed' ? 'Listed in the job' : 'Entered or extracted']);
     if (input.job.salaryBasis) metadata.push(['Estimate assumptions',input.job.salaryBasis]);
     if (input.job.employmentType) metadata.push(['Employment type',input.job.employmentType]);
-    if (input.job.requiredExperience) metadata.push(['Required experience',input.job.requiredExperience]);
-    if (input.job.requiredSkills?.length) metadata.push(['Required skills',input.job.requiredSkills.join(', ')]);
     if (input.tailor && input.job.url) metadata.push(['Source URL', input.job.sourceUrl || input.job.url]);
     q('#request-metadata').replaceChildren(...metadata.flatMap(([label, value]) => [element('dt', '', label), element('dd', '', value)]));
     q('#request-prompt').textContent = input.prompt;
@@ -900,15 +902,19 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     }
     const tailor = q('#tailor').checked;
     const draft = jobDraft();
-    const url = tailor ? cleanJobUrl(draft.url) : '';
-    if (tailor && draft.url.trim() && !url) {
+    const jobUrl = tailor ? cleanJobUrl(draft.url) : '';
+    if (tailor && draft.url.trim() && !jobUrl) {
       q('#job-url').setCustomValidity('Enter an http:// or https:// job URL.');
       q('#job-url').reportValidity(); return;
     }
-    if (tailor && draft.applicationUrl.trim() && !cleanApplicationUrl(draft.applicationUrl)) {
+    const applyUrl = tailor ? cleanApplicationUrl(draft.applicationUrl) : '';
+    if (tailor && draft.applicationUrl.trim() && !applyUrl) {
       q('#job-application-url').setCustomValidity('Enter an http:// or https:// application URL.');
       q('#job-application-url').reportValidity(); return;
     }
+    const jobrightUrl = canonicalJobrightPostingUrl(jobUrl);
+    const sourceUrl = tailor ? jobrightUrl || canonicalJobrightPostingUrl(currentTabUrl) : '';
+    const url = jobrightUrl && applyUrl && !hostMatches(new URL(applyUrl).hostname, 'jobright.ai') ? applyUrl : jobUrl;
     const promptTemplate = tailor ? q('#prompt-template').value : 'base';
     const provenance = {};
     for (const key of ['company', 'role']) {
@@ -919,9 +925,9 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     const input = structuredClone({ candidateId: candidateId(), profile: profile(),
       job: { company: tailor ? q('#job-company').value.trim() : 'Base resume',
         role: tailor ? q('#job-title').value.trim() || profile().role : profile().role, url, tabId: currentTabId, description, provenance,
-        ...(tailor?{...capturedJobDetails(draft),salary:draft.salary.trim()}: {}) }, tailor,
+        ...(tailor?{...capturedJobDetails(draft),salary:draft.salary.trim()}: {}), ...(sourceUrl ? {sourceUrl} : {}) }, tailor,
       resumeTemplate: q('#resume-template').value, promptTemplate, prompt: prompts[promptTemplate].text });
-    await saveRequest(input, { checkExisting: q('#check-existing-jobs').checked });
+    await saveRequest(input, { checkExisting: q('#check-existing-jobs').checked, checkExistingUrl: Boolean(sourceUrl) });
   }, 'add'); });
 
   async function saveRequest(input, options) {

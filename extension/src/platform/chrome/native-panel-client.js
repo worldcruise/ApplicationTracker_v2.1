@@ -12,7 +12,9 @@ export async function createNativePanelClient(chromeBrowser=chrome){
   const browser={...chromeBrowser,
     runtime:{getURL:path=>chromeBrowser.runtime.getURL(path),sendMessage:envelope=>call('request',envelope)},
     windows:{getCurrent:async()=>({id:windowId})},
-    tabs:{query:options=>chromeBrowser.tabs.query({...options,windowId}),create:options=>chromeBrowser.tabs.create({...options,windowId}),async update(id,options){const tab=await chromeBrowser.tabs.get(id);if(tab.windowId!==windowId)throw Error('Use this browser window.');return chromeBrowser.tabs.update(id,options);}},
+    tabs:{query:options=>chromeBrowser.tabs.query({...options,windowId}),create:options=>chromeBrowser.tabs.create({...options,windowId}),
+      onActivated:chromeBrowser.tabs.onActivated,onUpdated:chromeBrowser.tabs.onUpdated,
+      async update(id,options){const tab=await chromeBrowser.tabs.get(id);if(tab.windowId!==windowId)throw Error('Use this browser window.');return chromeBrowser.tabs.update(id,options);}},
     meetings:{read:()=>readDockMeetings(chromeBrowser)},workflow:{read:()=>readMeetingWorkflow(chromeBrowser),mutate:payload=>saveMeetingWorkflow(payload,chromeBrowser)}
   };
   return {browser,context,takeView:()=>call('take-view')};

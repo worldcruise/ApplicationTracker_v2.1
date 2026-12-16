@@ -150,17 +150,6 @@ export function collectJobEvidence(adapters, expandDescription = false) {
     const scalar = value => typeof value==='number' || typeof value==='string' ? String(value).slice(0,100) : '';
     const terms = value => (Array.isArray(value)?value:[value]).slice(0,40).flatMap(item=>
       plain(typeof item==='string'?item:item?.name || item?.text || item?.value).split(/[,;|\n]/)).map(item=>item.trim().slice(0,180)).filter(Boolean).slice(0,32);
-    function experienceText(value) {
-      return (Array.isArray(value)?value:[value]).slice(0,12).map(item=>{
-        const text=plain(item) || plain(item?.description);
-        if (text) return text;
-        const months=scalar(item?.monthsOfExperience);
-        if (!/^\d+(?:\.\d+)?$/.test(months) || Number(months)>1200) return '';
-        if (Number(months)===0) return 'No experience required';
-        if (Number(months)%12===0) return `${Number(months)/12} ${Number(months)===12?'year':'years'}`;
-        return `${Number(months)} ${Number(months)===1?'month':'months'}`;
-      }).filter(Boolean).join('\n').slice(0,1500);
-    }
     function payFields(pay, currency) {
       if (typeof pay==='number') return {value:pay,currency:scalar(currency)};
       if (!pay || typeof pay!=='object' || pay.estimated===true || pay.isEstimated===true) return plain(pay).slice(0,300);
@@ -196,8 +185,6 @@ export function collectJobEvidence(adapters, expandDescription = false) {
         url:(plain(node.url) || plain(node.jobUrl) || plain(node.job_url) || plain(node.hostedUrl) || plain(node.externalUrl)).slice(0,2000),
         id:ids.includes(currentJobId) ? currentJobId : ids[0] || '', type,
         employmentType:terms(node.employmentType || node.employment_type || node.timeType || node.categories?.commitment || information?.employment_type || hiringCafe?.commitment),
-        requiredExperience:experienceText(node.experienceRequirements || node.requiredExperience || information?.experience_requirements),
-        requiredSkills:terms(node.requiredSkills || node.skills || information?.required_skills),
         salary:payFields(node.baseSalary ?? node.salaryRange ?? node.salary ?? information?.salary ?? listedPay, node.salaryCurrency),
       };
       value.applicationUrl = (plain(node.applyUrl) || plain(node.applicationUrl) || plain(node.apply_url) ||
@@ -242,8 +229,7 @@ export function collectJobEvidence(adapters, expandDescription = false) {
       const getPay = name => pay?.querySelector(`[itemprop="${name}"]`)?.getAttribute('content') || textOf(pay?.querySelector(`[itemprop="${name}"]`));
       evidence.structured.push({title:prop('title'),description:prop('description'),url:prop('url'),id:prop('identifier'),
         company:orgName?.getAttribute('content') || textOf(orgName) || textOf(org),type:'microdata',
-        employmentType:prop('employmentType'),requiredExperience:experienceText(prop('experienceRequirements') || {monthsOfExperience:prop('monthsOfExperience')}),
-        requiredSkills:terms([...scope.querySelectorAll('[itemprop="skills"]')].map(node=>node.getAttribute('content') || textOf(node))),
+        employmentType:prop('employmentType'),
         salary:getPay('value') || getPay('minValue') || getPay('maxValue') ? {value:getPay('value'),min:getPay('minValue'),max:getPay('maxValue'),currency:getPay('currency') || prop('salaryCurrency'),period:getPay('unitText')} : prop('baseSalary'),
         applicationUrl:/^true$/i.test(prop('directApply'))?prop('url'):''});
     }

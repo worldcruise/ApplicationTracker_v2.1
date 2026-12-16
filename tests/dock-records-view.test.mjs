@@ -339,6 +339,7 @@ test('the sidebar shows application and queue counts without Meetings and Resume
   assert.equal(root.querySelector('.rd-stat-resume svg').classList.contains('lucide-file-text'),true);
   assert.equal(root.querySelector('.rd-queue-summary,.rd-action-count'),null);
   assert.equal(root.querySelectorAll('.rd-stat').length,2);
+  assert.deepEqual([...root.querySelectorAll('.rd-section-title')].map(heading=>heading.textContent),['Today','Quick Actions']);
   assert.equal(root.querySelector('.rd-stat-meetings,[data-action="Meetings"],[data-action="Resume Studio"]'),null);
   assert.equal(root.querySelector('.rd-stat-hint'),null);
   root.querySelector('.rd-stat-resume').click();await until(()=>selected==='queue');
@@ -398,8 +399,8 @@ test('dock Applications opens its internal workspace and the original dashboard 
   const page=new Window();page.document.body.innerHTML=DASHBOARD_MARKUP;const root=page.document.querySelector('#at-reference-dock');let opened;
   const f=await dockFixture(t),previous=globalThis.document;globalThis.document=page.document;
   f.browser.runtime.sendMessage=async()=>({ok:true,result:{candidate:null,candidates:[]}});
-  const close=mountReferenceDashboard(root,f.browser,{onApplications:async(tab,url)=>{opened={tab,url};}});
-  try{await delay(10);root.querySelector('[data-action="Applications"]').click();await until(()=>opened);assert.deepEqual(opened,{tab:'applications',url:undefined});assert.equal(f.tabs.length,0);assert.ok(root.querySelector('.rd-main'));}
+  const close=mountReferenceDashboard(root,f.browser,{onApplications:tab=>{opened=tab;}});
+  try{await delay(10);root.querySelector('[data-action="Applications"]').click();await until(()=>opened);assert.equal(opened,'applications');assert.equal(f.tabs.length,0);assert.ok(root.querySelector('.rd-main'));}
   finally{close();globalThis.document=previous;await page.happyDOM.abort();}
 });
 

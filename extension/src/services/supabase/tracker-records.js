@@ -62,6 +62,7 @@ export async function readTrackerRecords(client, userId) {
     }];
   });
   return {
+    companies: [...new Set([...applications, ...jobs].map(row => row.company).filter(Boolean))],
     applications: applicationRecords,
     jobs: jobs.filter(row => row.status !== 'Applied').map(row => jobRecord(row, 'queue')),
     meetingSources: meetingSources([...applicationRoots.values()], meetingRecords),

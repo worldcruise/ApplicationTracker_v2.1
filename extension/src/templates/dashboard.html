@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Application Tracker v2.2 — Dock</title>
-  <!-- UI prototype: counts and recent activity are sample data. -->
+  <!-- UI prototype: counts are sample data. -->
   <!-- Replace the action-selection handlers with your extension's real navigation. -->
   <style>
     html { color-scheme: dark; }
@@ -57,26 +57,21 @@
     #at-reference-dock .rd-action-profile>svg:first-child{color:var(--rd-purple)}
     #at-reference-dock .rd-action-browse{background:#301c32;border-color:#4c2751}
     #at-reference-dock .rd-action-browse>svg:first-child{color:#d79cdb}
+    #at-reference-dock .rd-browse summary::-webkit-details-marker{display:none}
+    #at-reference-dock .rd-browse[open] summary>svg:last-child{transform:rotate(180deg)}
+    #at-reference-dock .rd-browse-boards{display:grid;gap:4px;margin:6px 0 0 15px;padding-left:8px;border-left:1px solid var(--rd-line)}
+    #at-reference-dock .rd-browse-board{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;padding:7px 10px;border:1px solid var(--rd-line);border-radius:8px;background:var(--rd-panel);color:var(--rd-text);text-align:left;font:inherit;font-size:12px}
+    #at-reference-dock .rd-browse-board::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.7}
+    #at-reference-dock .rd-browse-board:hover{color:var(--rd-purple);background:var(--rd-soft)}
+    #at-reference-dock .rd-browse :is(button,summary):focus-visible{outline:2px solid var(--rd-purple);outline-offset:2px}
     #at-reference-dock .rd-action-apply{background:#192e27;border-color:#254a3d}
     #at-reference-dock .rd-action-apply>svg:first-child{color:var(--rd-green)}
     #at-reference-dock .rd-action-applications{background:#192d34;border-color:#28434d}
     #at-reference-dock .rd-action-applications>svg:first-child{color:var(--rd-cyan)}
     #at-reference-dock .rd-action:hover,#at-reference-dock .rd-action[aria-pressed=true]{filter:brightness(1.15)}
-    #at-reference-dock .rd-recent{border:1px solid #343136;border-radius:12px;background:var(--rd-panel);overflow:clip;margin-bottom:13px}
-    #at-reference-dock .rd-activity{width:100%;display:grid;grid-template-columns:16px minmax(0,1fr) 90px;align-items:center;gap:8px;padding:12px 11px;border:0;background:transparent;text-align:left;position:relative;min-height:53px}
-    #at-reference-dock .rd-activity:not(:last-child):after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:1px;background:#343136}
-    #at-reference-dock .rd-activity:hover,#at-reference-dock .rd-activity[aria-pressed=true]{background:#2a2630}
-    #at-reference-dock .rd-activity>svg{height:15px;width:15px}
-    #at-reference-dock .rd-activity.application>svg{color:var(--rd-green)}
-    #at-reference-dock .rd-activity.meeting>svg{color:var(--rd-orange)}
-    #at-reference-dock .rd-activity.profile>svg{color:var(--rd-purple)}
-    #at-reference-dock .rd-activity-copy{display:grid;gap:1px;min-width:0}
-    #at-reference-dock .rd-activity-title{font-size:12px;font-weight:500;color:#f0edf2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #at-reference-dock .rd-activity-company{font-size:11px;color:var(--rd-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
-    #at-reference-dock .rd-time{font-size:11px;color:var(--rd-muted);white-space:nowrap;font-weight:400;text-align:right}
     #at-reference-dock .rd-feedback{margin:0 13px 13px;padding:9px 10px;background:#26202f;border:1px solid #423350;border-radius:8px;font-size:11px;color:#d3c5e8}
-    @media(max-width:370px){#at-reference-dock{padding:10px 3px}#at-reference-dock .rd-header{padding-left:11px;padding-right:10px}#at-reference-dock .rd-brand{gap:6px}#at-reference-dock .rd-brand-name{font-size:12px}#at-reference-dock .rd-main{padding-left:11px;padding-right:11px}#at-reference-dock .rd-stat{padding-left:5px;padding-right:5px;min-height:113px}#at-reference-dock .rd-stat-label{font-size:11px}#at-reference-dock .rd-activity{grid-template-columns:15px minmax(0,1fr) 83px;gap:7px;padding-left:10px;padding-right:10px}#at-reference-dock .rd-time{font-size:11px}}
-    @media(pointer:coarse){#at-reference-dock .rd-action,#at-reference-dock .rd-activity,#at-reference-dock .rd-refresh{min-height:44px}#at-reference-dock .rd-refresh{width:36px}}
+    @media(max-width:370px){#at-reference-dock{padding:10px 3px}#at-reference-dock .rd-header{padding-left:11px;padding-right:10px}#at-reference-dock .rd-brand{gap:6px}#at-reference-dock .rd-brand-name{font-size:12px}#at-reference-dock .rd-main{padding-left:11px;padding-right:11px}#at-reference-dock .rd-stat{padding-left:5px;padding-right:5px;min-height:113px}#at-reference-dock .rd-stat-label{font-size:11px}}
+    @media(pointer:coarse){#at-reference-dock .rd-action,#at-reference-dock .rd-refresh{min-height:44px}#at-reference-dock .rd-refresh{width:36px}}
   </style>
   <section class="rd-dock" aria-label="Application Tracker dock design">
     <header class="rd-header">
@@ -84,7 +79,7 @@
       <div class="rd-person"><span class="rd-avatar" id="rd-avatar">P</span></div>
     </header>
     <main class="rd-main">
-      <div class="rd-welcome"><p>Welcome back,<strong id="rd-name">Phoenix</strong></p><button type="button" class="rd-refresh cursor-interaction" id="rd-refresh" aria-label="Refresh activity"><i data-lucide="refresh-cw" aria-hidden="true"></i></button></div>
+      <div class="rd-welcome"><p>Welcome back,<strong id="rd-name">Phoenix</strong></p><button type="button" class="rd-refresh cursor-interaction" id="rd-refresh" aria-label="Refresh dashboard"><i data-lucide="refresh-cw" aria-hidden="true"></i></button></div>
       <h2 class="rd-section-title">Today</h2>
       <div class="rd-stats">
         <div class="rd-stat rd-stat-resume"><i data-lucide="users-round" aria-hidden="true"></i><strong>0</strong><span class="rd-stat-label">Resume Prepared Today</span></div>
@@ -96,20 +91,14 @@
       </div>
       <h2 class="rd-section-title">Quick Actions</h2>
       <nav class="rd-actions" aria-label="Quick actions">
-        <button type="button" class="rd-action rd-action-browse cursor-interaction" data-action="Browse Jobs" aria-pressed="false"><i data-lucide="briefcase-business" aria-hidden="true"></i><span class="rd-action-label">Browse Jobs</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+        <details class="rd-browse">
+          <summary class="rd-action rd-action-browse cursor-interaction"><i data-lucide="briefcase-business" aria-hidden="true"></i><span class="rd-action-label">Browse Jobs</span><i data-lucide="chevron-down" aria-hidden="true"></i></summary>
+          <div class="rd-browse-boards" aria-label="Job boards" role="group"></div>
+        </details>
         <button type="button" class="rd-action rd-action-apply cursor-interaction" data-action="Apply to Job" aria-pressed="false"><i data-lucide="briefcase-business" aria-hidden="true"></i><span class="rd-action-label">Apply to Job</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
         <button type="button" class="rd-action rd-action-applications cursor-interaction" data-action="Applications" aria-pressed="false"><i data-lucide="notebook-tabs" aria-hidden="true"></i><span class="rd-action-label">Applications</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
       <button type="button" class="rd-action rd-action-profile cursor-interaction" data-action="Profile settings" aria-pressed="false"><i data-lucide="user-round-cog" aria-hidden="true"></i><span class="rd-action-label">Profile settings</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
         </nav>
-      <h2 class="rd-section-title">Recent Activity</h2>
-      <section class="rd-recent" aria-label="Reference sample recent activity">
-        <button type="button" class="rd-activity application cursor-interaction" data-activity="Senior Backend Engineer · Wunder" data-tooltip="Senior Backend Engineer · Wunder" aria-pressed="false"><i data-lucide="clipboard-list" aria-hidden="true"></i><span class="rd-activity-copy"><span class="rd-activity-title">Senior Backend Engineer, …</span><span class="rd-activity-company">Wunder</span></span><span class="rd-time">about 13 hours ago</span></button>
-        <button type="button" class="rd-activity meeting cursor-interaction" data-activity="Untitled · Brightvision" aria-pressed="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span class="rd-activity-copy"><span class="rd-activity-title">Untitled</span><span class="rd-activity-company">Brightvision</span></span><span class="rd-time">about 18 hours ago</span></button>
-        <button type="button" class="rd-activity application cursor-interaction" data-activity="Backend Software Engineer · Brightvision" data-tooltip="Backend Software Engineer · Brightvision" aria-pressed="false"><i data-lucide="clipboard-list" aria-hidden="true"></i><span class="rd-activity-copy"><span class="rd-activity-title">Backend Software Engineer</span><span class="rd-activity-company">Brightvision</span></span><span class="rd-time">about 18 hours ago</span></button>
-        <button type="button" class="rd-activity application cursor-interaction" data-activity="Applied AI/ML Engineer · Boundless" data-tooltip="Applied AI/ML Engineer · Boundless" aria-pressed="false"><i data-lucide="clipboard-list" aria-hidden="true"></i><span class="rd-activity-copy"><span class="rd-activity-title">Applied AI/ML Engineer</span><span class="rd-activity-company">Boundless</span></span><span class="rd-time">about 18 hours ago</span></button>
-        <button type="button" class="rd-activity profile cursor-interaction" data-activity="Andrew Alsworth · US" aria-pressed="false"><i data-lucide="user-round-plus" aria-hidden="true"></i><span class="rd-activity-copy"><span class="rd-activity-title">Andrew Alsworth</span><span class="rd-activity-company">US</span></span><span class="rd-time">about 19 hours ago</span></button>
-        <button type="button" class="rd-activity application cursor-interaction" data-activity="Software Engineer and Lead · WeaveGrid" data-tooltip="Software Engineer and Lead · WeaveGrid" aria-pressed="false"><i data-lucide="clipboard-list" aria-hidden="true"></i><span class="rd-activity-copy"><span class="rd-activity-title">Software Engineer and Lead, …</span><span class="rd-activity-company">WeaveGrid</span></span><span class="rd-time">about 19 hours ago</span></button>
-      </section>
     </main>
     <div class="rd-feedback" id="rd-feedback" role="status" aria-live="polite" hidden></div>
   </section>
@@ -123,16 +112,12 @@
         if(!button||!root.contains(button))return;
         if(button.id==='rd-refresh'){
           root.querySelectorAll('button[aria-pressed]').forEach(function(item){item.setAttribute('aria-pressed','false');});
-          show('Reference sample activity refreshed.');
+          show('Dashboard preview refreshed.');
           return;
         }
         if(button.dataset.action){
           root.querySelectorAll('.rd-action').forEach(function(item){item.setAttribute('aria-pressed',String(item===button));});
           show(button.dataset.action+' · Selected in this design preview');
-        }
-        if(button.dataset.activity){
-          root.querySelectorAll('.rd-activity').forEach(function(item){item.setAttribute('aria-pressed',String(item===button));});
-          show(button.dataset.activity);
         }
       });
     })();

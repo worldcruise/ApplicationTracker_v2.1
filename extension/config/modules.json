@@ -50,6 +50,7 @@
       "tests": [
         "tests/job-capture-deferred-analysis.test.mjs",
         "tests/job-detail-extraction.test.mjs",
+        "tests/jobright-browse.test.mjs",
         "tests/capture-hotkey.test.mjs",
         "tests/job-readiness.test.mjs"
       ]
@@ -201,7 +202,12 @@
     ],
     "modules/job-capture": [
       "studio/capture-hotkey.js",
+      "studio/job-boards.js",
       "studio/job-url.js",
+      "studio/jobright-job.js",
+      "studio/jobright-page.js",
+      "studio/jobright-redirects.js",
+      "studio/jobright-run.js",
       "ai-apply/src/job-apply-url.mjs",
       "ai-apply/src/job-capture-url.mjs",
       "ai-apply/src/job-cleanup.mjs",
@@ -363,6 +369,7 @@
       "studio/dock-state.js",
       "studio/editor-access.js",
       "studio/initialize-local-app.js",
+      "studio/jobright-browser.js",
       "studio/native-panel-client.js",
       "studio/native-panel-service.js",
       "studio/navigation-flush.js",
@@ -381,6 +388,7 @@
     "apps/navigation": [
       "studio/ai-apply-view.js",
       "studio/branding.js",
+      "studio/browse-jobs-view.js",
       "studio/dock.js",
       "studio/dock-dashboard-view.js",
       "studio/native-panel-header.js",

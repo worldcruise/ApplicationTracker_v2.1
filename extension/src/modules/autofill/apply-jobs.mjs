@@ -1,4 +1,4 @@
-import {duplicateJobUrl} from '../job-queue/job-duplicates.mjs';
+import {duplicateJobUrl,jobUrlInList} from '../job-queue/job-duplicates.mjs';
 import {sameApplicationUrl,matchesApplicationSession} from '../applications/application-identity.mjs';
 import {canDownloadSavedDocument} from '../job-queue/job-readiness.mjs';
 
@@ -33,7 +33,11 @@ export function createApplyJobs({ root = document, onSelectionChange = () => {} 
     jobs = value.jobs.filter(job => job.state === 'ready' && !job.applicationId && canDownloadSavedDocument(job,'resume'))
       .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
     let id = selectedByCandidate.get(candidateId);
-    const page=duplicateJobUrl(value.currentTabUrl),matched=page&&jobs.find(job=>value.applicationSession?.jobId===job.id&&matchesApplicationSession(value.applicationSession,value.currentTabUrl,value.currentTabId)||[job.input.job.url,job.captureSourceUrl].some(url=>sameApplicationUrl(url,value.currentTabUrl)));
+    const page = duplicateJobUrl(value.currentTabUrl);
+    const matched = page && jobs.find(job =>
+      value.applicationSession?.jobId === job.id && matchesApplicationSession(value.applicationSession, value.currentTabUrl, value.currentTabId) ||
+      [job.input.job.url, job.captureSourceUrl].some(url => sameApplicationUrl(url, value.currentTabUrl)) ||
+      jobUrlInList(value.currentTabUrl, candidateId, [job]));
     if(lastPages.has(candidateId)&&lastPages.get(candidateId)!==page)manualPages.delete(candidateId);
     lastPages.set(candidateId,page);
     if(matched&&manualPages.get(candidateId)!==page){id=String(matched.id);selectedByCandidate.set(candidateId,id);}

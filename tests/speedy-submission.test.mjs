@@ -8,7 +8,7 @@ import {SPEEDY_SUBMISSION_RULES,speedyRuleForDocument} from '#runtime/studio/spe
 import {speedyApplicationMetadata,speedySubmissionSnapshot,speedySubmissionControl} from '#runtime/studio/speedy-submission-adapters.js';
 import {createSpeedySubmissionTracker} from '#runtime/studio/speedy-submission-tracker.js';
 import {applyFixture} from './helpers/apply-dock-fixture.mjs';
-import {referenceDashboardData} from '#runtime/studio/reference-dashboard-data.js';
+import {countApplicationsToday} from '#runtime/studio/reference-dashboard-data.js';
 import {AUTOFILL_SETTINGS_KEY} from '#runtime/studio/autofill-settings.js';
 import {submissionAttemptId} from '#runtime/studio/apply-navigation.js';
 
@@ -89,7 +89,7 @@ test('original tracking records a real submission without a queue or dock run an
  const before=app.browser.storage.local.values.appliedList.length;
  await s.send('speedy-confirmed',{proof:s.proof});let state=await app.request('DOCK_APPLY_STATE');assert.equal(state.submission.phase,'submitted');assert.ok(state.submission.applicationId);assert.equal(app.browser.storage.local.values.appliedList.length,before+1);
  app.restart();await s.send('speedy-confirmed',{proof:s.proof});assert.equal(app.browser.storage.local.values.appliedList.length,before+1);assert.equal((await app.recordsRequest('DOCK_RECORDS_STATE')).jobs.length,0);
- const row=app.browser.storage.local.values.appliedList[0];assert.equal(row.jobTitle,'Engineer');assert.equal(row.companyName,'Acme');assert.ok(row.createdAt);assert.equal(referenceDashboardData({appliedList:[row]}, {},new Date(row.createdAt)).applications,1);
+ const row=app.browser.storage.local.values.appliedList[0];assert.equal(row.jobTitle,'Engineer');assert.equal(row.companyName,'Acme');assert.ok(row.createdAt);assert.equal(countApplicationsToday([row], [], new Date(row.createdAt)),1);
 });
 
 test('platform and current-run observers share the same queue conversion and never double count',async t=>{

@@ -144,7 +144,7 @@ async function exerciseRecords() {
   document.querySelector('[aria-label="Select all shown records"]').click();
   (await until(() => document.querySelector('button.record-export-confirm:enabled'), 'Export action')).click();
   document.querySelector('#job-records-design [data-command="dashboard"]').click();
-  await until(() => document.querySelector('.rd-recent')?.innerText.includes('Build Review'), 'Dashboard activity');
+  await until(() => document.querySelector('#at-reference-dock')?.dataset.dockView === 'dashboard', 'Dashboard view');
   const goal = document.querySelector('#rd-goal-progress');
   const count = document.querySelector('#rd-goal-count');
   await until(() => goal.value === 2 && goal.max === 8 && count.textContent === '2/8', 'Daily goal progress');

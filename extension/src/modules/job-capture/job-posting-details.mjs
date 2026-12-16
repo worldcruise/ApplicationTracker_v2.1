@@ -16,28 +16,12 @@ export function employmentTypeLabel(value) {
   return [...new Set(labels)].join(', ');
 }
 
-function skillList(values) {
-  const found = new Map();
-  for (const value of values) {
-    const skill = tidy(value).replace(/^\s*(?:[•*–-]\s*|and\s+|or\s+)/i, '').replace(/[.;]$/, '').trim();
-    if (!skill || skill.length > 180 || /\b(?:preferred|nice to have|not required)\b/i.test(skill)) continue;
-    const key = skill.normalize('NFKC').toLowerCase();
-    if (!found.has(key)) found.set(key, skill);
-    if (found.size === 32) break;
-  }
-  return [...found.values()];
-}
-
 // Optional fields shared by the capture form, the queue and submitted records.
 export function capturedJobDetails(value = {}) {
   const fields = {};
   if (typeof value.applicationUrl === 'string') fields.applicationUrl = cleanApplicationUrl(value.applicationUrl);
   if (typeof value.sourceUrl === 'string') fields.sourceUrl = cleanJobUrl(value.sourceUrl);
   if (typeof value.employmentType === 'string') fields.employmentType = tidy(value.employmentType).slice(0, 100);
-  if (typeof value.requiredExperience === 'string') fields.requiredExperience = tidy(value.requiredExperience).slice(0, 1500);
-  if (typeof value.requiredSkills === 'string' || Array.isArray(value.requiredSkills)) {
-    fields.requiredSkills = skillList(Array.isArray(value.requiredSkills) ? value.requiredSkills : value.requiredSkills.split(/\r?\n/));
-  }
   return fields;
 }
 
@@ -65,13 +49,6 @@ export function publishedSalary(value) {
 
 const payLabel = /^(?:(?:base|annual|hourly|listed|starting|expected|total|target|posted)\s+)?(?:salary(?:\s+range)?|pay(?:\s+range|\s+rate)?|compensation(?:\s+range)?|remuneration)\b\s*[:–—-]?\s*/i;
 const employmentLabel = /^(?:job\s*type|employment(?:\s*type)?|time\s*type|job\s*commitment|position\s*type)\s*[:–—-]?\s*/i;
-const expertise = /\b(?:(?:proficien\w*|fluen\w*|experience|expertise|knowledge|familiarity|skill(?:ed|s)?)\s+(?:in|with|of|using)|comfortable\s+(?:with|using))\s+(.+)/i;
-const timeRequirement = /\b(?:\d{1,2}(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*(?:[-–—]|to)\s*\d{1,2})?\+?[-\s]*(?:years?|yrs?\.?|months?)\b/i;
-const excluded = /\b(?:preferred|nice[- ]to[- ]have|bonus points|a plus|desirable|advantageous|optional)\b/i;
-const skillsHeading = /^(?:(?:required|core|technical)\s+)?skills$/i;
-const experienceHeading = /^(?:required\s+)?experience(?:\s+requirements)?$/i;
-const requiredHeading = /^(?:(?:(?:minimum|basic|required|must[- ]have)\s+)?(?:qualifications|requirements)|what\s+you(?:['’]ll)?\s+(?:bring|need)|what we(?:['’]re| are) looking for|must[- ]haves?)$/i;
-const otherHeading = /^(?:preferred(?:\s+(?:qualifications|skills|experience))?|nice[- ]to[- ]haves?|bonus(?:\s+points)?|desired(?:\s+(?:qualifications|skills))?|benefits|responsibilities|about us|about the company|what we offer|what you['’]ll do|equal opportunity|compensation|salary)$/i;
 
 function listedSalary(lines) {
   for (const [index, line] of lines.entries()) {
@@ -86,33 +63,12 @@ function listedSalary(lines) {
 
 export function jobDetailsFromDescription(description) {
   const lines = tidy(description).split(/\r?\n/).map(line => line.replace(/^\s*[-*•]\s*/, '').trim()).filter(Boolean);
-  const experience = [], skills = [];
-  let section = '', employmentType = '';
   for (const [index, raw] of lines.entries()) {
-    let line = raw.slice(0, 800);
+    const line = raw.slice(0, 800);
     const type = employmentLabel.exec(line);
-    if (!employmentType && type) employmentType = employmentTypeLabel(line.slice(type[0].length) || lines[index + 1]);
-    const colon = line.indexOf(':');
-    const heading = colon < 0 ? line : line.slice(0, colon).trim();
-    const nextSection = skillsHeading.test(heading) ? 'skills' : experienceHeading.test(heading) ? 'experience' :
-      requiredHeading.test(heading) ? 'required' : otherHeading.test(heading) ? 'other' : '';
-    if (nextSection) {
-      section = nextSection;
-      line = colon < 0 ? '' : line.slice(colon + 1).trim();
-      if (!line) continue;
-    }
-    if (section === 'other' || excluded.test(line)) continue;
-    if (section === 'experience' || (timeRequirement.test(line) && (section === 'required' || /\bexperience\b/i.test(line)))) {
-      if (line.length <= 350) experience.push(line);
-    } else if (/\bno (?:prior |previous |work |professional )?experience (?:is )?(?:required|necessary)\b/i.test(line)) {
-      experience.push(line);
-    }
-    if (section === 'skills') skills.push(...line.split(/[,;|]/));
-    else if (section === 'required' || /^(?:minimum|required|must have|proficien\w*|experience with|experience in)\b/i.test(line)) {
-      const match = expertise.exec(line);
-      if (match && match[1].length <= 200) skills.push(...match[1].split(/[,;|]/));
-    }
+    if (!type) continue;
+    const employmentType = employmentTypeLabel(line.slice(type[0].length) || lines[index + 1]);
+    if (employmentType) return { salary:listedSalary(lines), employmentType };
   }
-  return { salary:listedSalary(lines), employmentType,
-    requiredExperience:[...new Set(experience)].join('\n').slice(0,1500), requiredSkills:skillList(skills) };
+  return { salary:listedSalary(lines), employmentType:'' };
 }

@@ -3,6 +3,7 @@ import { normalizeProfile } from '../resume-studio/resume-data.mjs';
 import { savedChatUrl } from '../../platform/provider-chat/saved-chat.mjs';
 import { parseManualResume,parseManualDocuments } from '../document-generation/manual-documents.mjs';
 import { metadataProvenance } from '../job-capture/job-metadata.mjs';
+import { canonicalJobrightPostingUrl } from '../job-capture/jobright-job.js';
 import { findExistingJob, jobUrlInList } from './job-duplicates.mjs';
 import { normalizeDocumentSettings } from '../document-generation/document-settings.mjs';
 import { isHiringCafe } from '../job-capture/job-cleanup.mjs';
@@ -59,7 +60,8 @@ export function createJobQueue({ store = createQueueStore(),
     const id = uuid();
     await edit(draft => {
       if (!draft.profiles.some(profile => profile.id === copy.candidateId)) throw new Error('Reopen the queue to use your saved profile.');
-      if (checkExistingUrl && jobUrlInList(copy.job.url, copy.candidateId, draft.requests)) {
+      const urls = [copy.job.url, canonicalJobrightPostingUrl(copy.job.sourceUrl)];
+      if (checkExistingUrl && urls.some(url => jobUrlInList(url, copy.candidateId, draft.requests))) {
         throw Object.assign(new Error('Already applied'), { code: 'already-applied', duplicate: { matchedBy: ['url'], location: 'job list' } });
       }
       const duplicate = checkExisting && !capturePending && findExistingJob(copy, draft.requests);

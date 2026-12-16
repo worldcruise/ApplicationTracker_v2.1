@@ -5,7 +5,7 @@ import { cleanApplicationUrl } from '../job-capture/job-url.js';
 export function createManualJobForm({ openDialog, saveRequest }) {
   const q = selector => document.querySelector(selector);
   const dialog = q('#manual-job-dialog'), form = q('#manual-job-form'), status = q('#manual-job-status');
-  const fields = Object.fromEntries(['company','role','salary','url','applicationUrl','employmentType','requiredExperience','requiredSkills','description']
+  const fields = Object.fromEntries(['company','role','salary','url','applicationUrl','employmentType','description']
     .map(key => [key, q(`#manual-job-${key}`)]));
   let current = null, busy = false, epoch = 0;
   form.addEventListener('input', event => {
@@ -60,7 +60,7 @@ export function createManualJobForm({ openDialog, saveRequest }) {
     status.textContent = '';
     for (const [key, field] of Object.entries(fields)) {
       const value=input.job[key];
-      field.value = Array.isArray(value) ? value.join('\n') : typeof value === 'string' ? value : '';
+      field.value = typeof value === 'string' ? value : '';
       field.setCustomValidity('');
     }
     if (!dialog.open) openDialog('manual-job-dialog');

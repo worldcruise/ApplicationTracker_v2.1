@@ -87,6 +87,7 @@
     "clipboardWrite",
     "offscreen",
     "declarativeNetRequestWithHostAccess",
+    "webRequest",
     "downloads.open"
   ],
   "short_name": "Tracker v2.2",

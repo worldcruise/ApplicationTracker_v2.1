@@ -33,7 +33,7 @@ test('Jobright prefers Original Job Post to a generic Apply link', t => {
   assert.equal(result.fields.applicationUrl, 'https://employer.test/job/1234?source=jobright');
 });
 
-test('JobPosting JSON-LD supplies all seven job fields and preserves the application query', t => {
+test('JobPosting JSON-LD supplies job fields and preserves the application query', t => {
   const url = 'https://company.test/jobs/data-engineer?utm_source=feed';
   const description = 'Design and operate data pipelines for a distributed analytics platform.';
   const job = {
@@ -54,7 +54,6 @@ test('JobPosting JSON-LD supplies all seven job fields and preserves the applica
     role: 'Data Engineer', company: 'Sample Labs', url: 'https://company.test/jobs/data-engineer', description,
     applicationUrl: 'https://company.test/apply/456?source=posting',
     salary: 'USD 105,000–140,000 per year', employmentType: 'Full-time, Contract',
-    requiredExperience: '3 years', requiredSkills: ['C++', 'SQL', '.NET'],
   });
 });
 
@@ -104,14 +103,14 @@ test('LinkedIn expands only the selected job description and ignores a stale job
   assert.equal(fields.company, 'Sample Labs');
   assert.equal(fields.applicationUrl, 'https://employer.test/apply/1234');
   assert.equal(fields.employmentType, 'Full-time');
-  assert.equal(fields.requiredExperience, 'At least 4 years of engineering experience.');
-  assert.deepEqual(fields.requiredSkills, ['Python', 'SQL', 'C++']);
+  assert.match(fields.description, /At least 4 years of engineering experience\./);
+  assert.match(fields.description, /Required skills: Python, SQL, and C\+\+/);
   assert.deepEqual([expanded, otherClicks, reads], [1, 0, 2]);
   page.document.querySelector('[data-job-id="1234"]').remove();
   assert.equal(page.read(), null);
 });
 
-test('Indeed uses the selected vjk panel and distinguishes listed pay and preferred skills', t => {
+test('Indeed uses the selected vjk panel and distinguishes listed pay from estimated pay', t => {
   const url = 'https://www.indeed.com/jobs?vjk=selected&jk=previous';
   const page = fixture(t, url, `
     <script type="application/ld+json">
@@ -135,8 +134,7 @@ test('Indeed uses the selected vjk panel and distinguishes listed pay and prefer
   assert.equal(fields.company, 'Example Engineering');
   assert.equal(fields.salary, '$45–$60 per hour');
   assert.equal(fields.employmentType, 'Contract');
-  assert.equal(fields.requiredExperience, '2 years of experience with Python.');
-  assert.deepEqual(fields.requiredSkills, ['Python']);
+  assert.match(fields.description, /2 years of experience with Python\./);
   assert.ok(missing.includes('applicationUrl'));
 });
 
@@ -160,6 +158,6 @@ test('HiringCafe uses the actual listing payload and leaves unpublished compensa
   assert.equal(fields.company, 'Example Engineering');
   assert.equal(fields.applicationUrl, 'https://employer.test/jobs/22/apply');
   assert.equal(fields.employmentType, 'Full-time');
-  assert.deepEqual(fields.requiredSkills, ['Go', 'PostgreSQL']);
-  assert.deepEqual(missing, ['salary', 'requiredExperience']);
+  assert.match(fields.description, /Required skills: Go, PostgreSQL/);
+  assert.deepEqual(missing, ['salary']);
 });

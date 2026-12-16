@@ -30,21 +30,16 @@ export async function buildReferenceDashboard(runtimeRoot) {
   markup=markup.replace(/(<div class="rd-stats">)\s*(<div class="rd-stat rd-stat-resume">[\s\S]*?<\/div>)\s*(<div class="rd-stat rd-stat-applications">[\s\S]*?<\/div>)/,'$1$3$2')
     .replace(/(<div class="rd-stat rd-stat-resume">)[\s\S]*?(<strong>)/,(_,opening,strong)=>opening+svg(icons.FileText,'file-text')+strong)
     .replace('Resume Prepared Today','Pending');
-  // Reference records are design samples; the controller fills these from saved data.
-  const activity=markup.match(/<button[^>]*class="rd-activity application[^>]*>([\s\S]*?)<\/button>/)?.[1]
-    ?.replace(/(<span class="rd-(?:activity-title|activity-company|time)">)[^<]*(<\/span>)/g,'$1$2');
-  if(!activity)throw Error('The reference activity markup changed.');
   markup = markup.replace('id="rd-name">Phoenix', 'id="rd-name">…').replace('id="rd-avatar">P', 'id="rd-avatar">–')
-    .replace(/(<div class="rd-stat[^>]*>[\s\S]*?<strong>)[^<]*(<\/strong>)/g, '$1—$2')
-    .replace(/<section class="rd-recent"[\s\S]*?<\/section>/, '<section class="rd-recent" aria-label="Recent activity"><p class="rd-empty">Loading activity…</p></section>');
-  await writeChanged(path.join(runtimeRoot, 'studio/reference-dashboard-markup.js'), `// Generated from extension/src/templates/dashboard.html.\nexport const DASHBOARD_MARKUP = ${JSON.stringify(markup)};\nexport const ACTIVITY_MARKUP = ${JSON.stringify(activity)};\n`);
+    .replace(/(<div class="rd-stat[^>]*>[\s\S]*?<strong>)[^<]*(<\/strong>)/g, '$1—$2');
+  await writeChanged(path.join(runtimeRoot, 'studio/reference-dashboard-markup.js'), `// Generated from extension/src/templates/dashboard.html.\nexport const DASHBOARD_MARKUP = ${JSON.stringify(markup)};\n`);
   const palette = {
     '#121213':'#f7f7fa','#202022':'#ffffff','#323035':'#e2dfe7','#efedf2':'#28232e','#a19ba6':'#766d7f','#a18af0':'#7958c8','#57cfa5':'#226f56','#f29a55':'#92501c','#69c5df':'#286d84',
     '#2c292f':'#e1dce7','#262428':'#ebe7ef','#c8c2ce':'#5c5268','#1c1b1e':'#f0edf4','#302d33':'#e0d9e8','#34303f':'#ded5e9','#aca6b3':'#74667e',
     '#211c31':'#f1ecfb','#342b48':'#dcd0f2','#152d24':'#eaf7f0','#284539':'#cee9dc','#332217':'#fff2e7','#493326':'#efd8c5',
     '#3b2d53':'#dfd2ef','#241d32':'#f2ecfb','#ece8f1':'#342b40','#9e92ac':'#85728f','#241e34':'#f1ecfb','#3b2c55':'#ddcef0',
     '#301c32':'#f9edf9','#4c2751':'#ebd1ee','#d79cdb':'#aa5faf','#192e27':'#eaf6ef','#254a3d':'#cce7d8','#192d34':'#eaf4f8','#28434d':'#cde2eb',
-    '#332319':'#fff1e6','#4c3526':'#efd6c0','#343136':'#e4dfe9','#2a2630':'#f3eef8','#f0edf2':'#332a3c','#26202f':'#f2ecfa','#423350':'#dcd0ed','#d3c5e8':'#70528e',
+    '#332319':'#fff1e6','#4c3526':'#efd6c0','#26202f':'#f2ecfa','#423350':'#dcd0ed','#d3c5e8':'#70528e',
   };
   const light = styles[1].replace(/#at-reference-dock/g, 'html[data-theme="light"] #at-reference-dock').replace(/#[a-f\d]{6}\b/gi, color => palette[color] || color).replace('color-scheme:dark','color-scheme:light');
   // Expose the existing Dashboard component colors to other dock views, without
@@ -57,7 +52,7 @@ export async function buildReferenceDashboard(runtimeRoot) {
   };
   const sharedTokens={soft:background('.rd-refresh'),'accent-soft':background('.rd-stat-resume'),'good-soft':background('.rd-stat-applications')};
   const sharedStyles=`#at-reference-dock { ${Object.entries(sharedTokens).map(([name,value])=>`--rd-${name}:${value};`).join(' ')} }\nhtml[data-theme="light"] #at-reference-dock { ${Object.entries(sharedTokens).map(([name,value])=>`--rd-${name}:${palette[value]||value};`).join(' ')} }`;
-  const extra = `\n:root { --reference-dashboard-bg: #f7f7fa; }\n:root[data-theme="dark"] { --reference-dashboard-bg: #121213; }\nbody.reference-dashboard { margin: 0; background: var(--reference-dashboard-bg); }\n#at-reference-dock .rd-empty { margin: 0; padding: 18px 11px; font-size: 12px; color: var(--rd-muted); text-align: center; }\nhtml[data-theme] #at-reference-dock .rd-header { height:auto; min-height:53px; flex-wrap:wrap; }\nhtml[data-theme] #at-reference-dock .rd-person { max-width:100%; }\n#at-reference-dock button.rd-brand { padding:0; border:0; background:transparent; color:inherit; text-align:left; font:inherit; border-radius:7px; }\n#at-reference-dock button.rd-brand:focus-visible { outline:2px solid var(--rd-purple); outline-offset:4px; }\n#at-reference-dock button { cursor: pointer; }\n#at-reference-dock button:disabled { cursor: wait; opacity: .6; }\n`;
+  const extra = `\n:root { --reference-dashboard-bg: #f7f7fa; }\n:root[data-theme="dark"] { --reference-dashboard-bg: #121213; }\nbody.reference-dashboard { margin: 0; background: var(--reference-dashboard-bg); }\nhtml[data-theme] #at-reference-dock .rd-header { height:auto; min-height:53px; flex-wrap:wrap; }\nhtml[data-theme] #at-reference-dock .rd-person { max-width:100%; }\n#at-reference-dock button.rd-brand { padding:0; border:0; background:transparent; color:inherit; text-align:left; font:inherit; border-radius:7px; }\n#at-reference-dock button.rd-brand:focus-visible { outline:2px solid var(--rd-purple); outline-offset:4px; }\n#at-reference-dock button { cursor: pointer; }\n#at-reference-dock button:disabled { cursor: wait; opacity: .6; }\n`;
   await writeChanged(path.join(runtimeRoot, 'dashboard.css'), `/* Original reference styles; local light palette follows. */\n${styles[1]}\n${light}\n${sharedStyles}\n${extra}`);
   await writeChanged(path.join(runtimeRoot, 'studio/LUCIDE-LICENSE.txt'), await readFile(path.join(projectRoot, 'node_modules/lucide/LICENSE'), 'utf8'));
 }

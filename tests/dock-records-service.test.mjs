@@ -55,6 +55,52 @@ test('submission freezes queue documents and salary while application status sta
   await assert.rejects(f.mutate('update-resume',job,{cvJsonRaw:''}),{code:'CONFLICT'});
 });
 
+test('the local job metadata rollback preserves records and backs up the retired fields', async t => {
+  const f = await dockFixture(t);
+  const { id: jobId } = await f.create('queued');
+  const submittedJob = await f.ready(await f.create('submitted'));
+  const { selectedId: applicationId } = await f.mutate('apply', submittedJob);
+  const key = 'dock-job-records:v1', backupKey = 'dock-job-requirements-backup:v1';
+  const clean = (await f.storage.get(key))[key];
+  const job = clean.jobs.find(record => record.id === jobId);
+  job.sourceUrl = 'https://jobright.ai/jobs/info/queued';
+  job.applicationUrl = 'https://example.test/apply';
+  job.employmentType = 'Full-time';
+  job.aiApply = { input: { job: { cleanupEvidence: { context: 'Original job context' } } } };
+  const rawApplications = await f.browser.storage.local.get('appliedList');
+
+  const retired = { requiredExperience: '3 years', requiredSkills: ['SQL'] };
+  const legacy = structuredClone(clean);
+  const legacyJob = legacy.jobs.find(record => record.id === jobId);
+  Object.assign(legacyJob, retired);
+  Object.assign(legacyJob.aiApply.input.job, retired);
+  legacy.applications[applicationId].requiredSkills = retired.requiredSkills;
+  await f.storage.set({ [key]: legacy });
+
+  const state = await f.request('DOCK_RECORDS_STATE');
+  assert.equal(state.jobs[0].id, jobId);
+  assert.equal(state.applications.find(record => record.id === applicationId).resume.cvJsonRaw, submittedJob.resume.cvJsonRaw);
+  const migrated = await f.storage.get([key, backupKey]);
+  assert.deepEqual(migrated[key], clean);
+  assert.deepEqual(migrated[backupKey], [
+    { path: ['jobs', jobId], fields: retired },
+    { path: ['jobs', jobId, 'aiApply', 'input', 'job'], fields: retired },
+    { path: ['applications', applicationId], fields: { requiredSkills: ['SQL'] } },
+  ]);
+  assert.deepEqual(await f.browser.storage.local.get('appliedList'), rawApplications);
+
+  f.restart();
+  const { requests: [request] } = await f.request('AI_APPLY_READ');
+  assert.deepEqual(await f.storage.get([key, backupKey]), migrated);
+  Object.assign(request.input.job, retired);
+  await f.request('AI_APPLY_COMMIT', { changes: [{ record: request, expectedRevision: request.canonicalRevision }], deleted: [] });
+  const storedJob = (await f.storage.get(key))[key].jobs.find(record => record.id === jobId);
+  for (const name of Object.keys(retired)) {
+    assert.equal(Object.hasOwn(storedJob, name), false);
+    assert.equal(Object.hasOwn(storedJob.aiApply.input.job, name), false);
+  }
+});
+
 test('application deletion checks revisions, stays local and can be undone after a restart',async t=>{
   const f=await dockFixture(t),removed=[];f.deps.deleteApplication=async id=>removed.push(id);f.restart();
   const created=await f.mutate('create-application',null,{company:'Delete test',role:'Engineer'}),record=created.applications.find(row=>row.id===created.selectedId);

@@ -246,8 +246,6 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
     }
     if (record.salary) field(fields,'Salary / Compensation',record.salary);
     if (record.employmentType) field(fields,'Employment type',record.employmentType);
-    if (record.requiredExperience) field(fields,'Required experience',record.requiredExperience);
-    if (record.requiredSkills?.length) field(fields,'Required skills',record.requiredSkills.join(', '));
     field(fields, 'Candidate', record.candidateName);
     field(fields, 'Resume', record.resume ? `${templateName} · Version ${record.resume.version}` : 'No saved resume');
     if (queue) field(fields, 'Created', format(record.createdAt));
@@ -448,7 +446,17 @@ export function mountJobRecords(host, { browser = globalThis.chrome, onDashboard
       data = await request('DOCK_RECORDS_STATE',{includeCloud:true}); loaded = true; render(true); if(data.cloudError)show(data.cloudError,true);
     } catch (error) { loaded = true; render(true); show(error.message,true); }
   })();
-  return { root, ready, refresh,setLayout(layout){state.layouts={...state.layouts,[state.tab]:layout==='list'?'list':'cards'};render(true);void persist();}, async select(id) { await ready;await refresh();const record=[...data.applications,...data.jobs].find(record=>record.id===id);if(record){state.tab=record.type==='queue'?'queue':'applications';state.selected=id;state.mode='description';state.editing=false;state.adding=false;state.chat=false;render(true);} }, async show(tab, matchUrl,{restore=false}={}) { await ready; if (tab&&(!restore||state.tab!==tab)) { state.tab = tab; state.selected = null; state.editing = false; state.adding = false; } await refresh(); if (matchUrl) { const match = data.applications.find(record => record.url === matchUrl); if (match) { state.selected = match.id; state.mode = 'description'; render(true); } } },
+  return { root, ready, refresh,setLayout(layout){state.layouts={...state.layouts,[state.tab]:layout==='list'?'list':'cards'};render(true);void persist();}, async select(id) { await ready;await refresh();const record=[...data.applications,...data.jobs].find(record=>record.id===id);if(record){state.tab=record.type==='queue'?'queue':'applications';state.selected=id;state.mode='description';state.editing=false;state.adding=false;state.chat=false;render(true);} },
+    async show(tab, { restore = false } = {}) {
+      await ready;
+      if (tab && (!restore || state.tab !== tab)) {
+        state.tab = tab;
+        state.selected = null;
+        state.editing = false;
+        state.adding = false;
+      }
+      await refresh();
+    },
     async editResume(id,options){await ready;await refresh();const record=data.jobs.find(item=>item.id===id&&!item.readOnly);if(!record)throw Error('This queue record is no longer available.');await resumeInput.open(record,options);},
     close() { alive = false; version++;deletionDialog?.close();menuScope.removeEventListener('pointerdown',outsideManage);resumeInput.close(); void persist().catch(() => {}); root.removeEventListener('click',click); root.removeEventListener('input',input); root.removeEventListener('change',input); root.removeEventListener('submit',submit); root.removeEventListener('keydown',keydown); browser.storage.onChanged.removeListener(changed); privateStorage.onChanged.removeListener(privateChanged); } };
 }

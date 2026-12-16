@@ -3,6 +3,10 @@ import {createMeetingComponents} from '../../modules/interviews/meeting-card.js'
 import {meetingNeedsAction,meetingRange,previousMeetingHistory,applicationConversation} from '../../modules/interviews/meeting-model.js';
 import {applicationDocumentRecord} from '../../modules/applications/record-presentation.js';
 import {createWebSidebarHook} from './web-sidebar.js';
+import {appIconUrl, APP_NAME} from './branding.js';
+import {openDashboard} from './dock.js';
+import {createThemeHook} from '../../platform/chrome/theme.js';
+import {JOB_BOARDS, boardUrlKey, readBoardUrls} from '../../modules/job-capture/job-boards.js';
 export const WEB_PAGES = [
   { name: 'Dashboard', path: '/dashboard', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' },
   { name: 'Resume Studio', path: '/resume-studio', icon: 'M14 3H5v18h14v-8M14 3v6h6M9 16l9-9 3 3-9 9-4 1z' },
@@ -16,6 +20,35 @@ export function createWebHeader(React) {
   const useTheme = createThemeHook(React),useSummary=createUseWorkspaceSummary(React);
   const useSidebar=createWebSidebarHook(React);
   const {MeetingDialog}=createMeetingComponents(React);
+  function BrowseJobs() {
+    const [urls, setUrls] = React.useState({});
+    React.useEffect(() => {
+      const browser = globalThis.chrome;
+      let alive = true, revision = 0;
+      const refresh = async () => {
+        const current = ++revision;
+        try {
+          const value = await readBoardUrls(browser);
+          if (alive && current === revision) setUrls(value);
+        } catch { /* The default board links are still available. */ }
+      };
+      const changed = (changes, area) => {
+        if (area === 'local' && JOB_BOARDS.some(board => changes[boardUrlKey(board.id)])) void refresh();
+      };
+      browser?.storage?.onChanged?.addListener(changed);
+      void refresh();
+      return () => { alive = false; browser?.storage?.onChanged?.removeListener(changed); };
+    }, []);
+    return h('details', {
+      className: 'web-browse-jobs',
+      onBlur: event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; },
+      onKeyDown: event => {
+        if (event.key === 'Escape') { event.currentTarget.open = false; event.currentTarget.querySelector('summary').focus(); }
+      },
+    }, h('summary', null, 'Browse Jobs'), h('div', null, ...JOB_BOARDS.map(board => h('a', {
+      key: board.id, href: urls[board.id] || board.url, target: '_blank', rel: 'noopener noreferrer',
+    }, board.name))));
+  }
   function AlarmDropdown({summary,error}){
     const [open,setOpen]=React.useState(false),[selected,setSelected]=React.useState(null),host=React.useRef(null),trigger=React.useRef(null);
     const count=summary?.alerts.total||0,zone=summary?.meetings.timeZone,records=summary?.meetings.sourceRecords||[];
@@ -69,7 +102,7 @@ export function createWebHeader(React) {
       } } : {}),
     }, children);
     const actions = h('div', { className: 'workspace-topbar-actions' },
-      h(ThemeButton), h(AlarmDropdown, { summary, error: summaryError }),
+      h(BrowseJobs), h(ThemeButton), h(AlarmDropdown, { summary, error: summaryError }),
       link('/settings/profile', { className: 'workspace-profile-avatar', title: displayName || 'Profile settings',
         'aria-label': displayName ? displayName + ' profile' : 'Profile settings' },
       displayName.charAt(0) || h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, 'aria-hidden': true },
@@ -102,7 +135,4 @@ export function createWebHeader(React) {
     );
   };
 }
-import { APP_NAME, appIconUrl } from './branding.js';
-import { createThemeHook } from '../../platform/chrome/theme.js';
-import { openDashboard } from './dock.js';
 

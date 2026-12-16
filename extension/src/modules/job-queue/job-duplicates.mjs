@@ -1,3 +1,5 @@
+import { canonicalJobrightPostingUrl } from '../job-capture/jobright-job.js';
+
 export const duplicateCheckStorageKey = 'checkExistingJobs';
 
 const trustedCompany = ['user', 'structured', 'page'];
@@ -14,6 +16,8 @@ export function duplicateJobUrl(value) {
   try {
     const url = new URL(value.trim());
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+    const jobright = canonicalJobrightPostingUrl(url);
+    if (jobright) return jobright;
     for (const key of [...url.searchParams.keys()]) {
       if (/^(utm_.+|trk|trackingId|refId|referral|source)$/i.test(key)) url.searchParams.delete(key);
     }

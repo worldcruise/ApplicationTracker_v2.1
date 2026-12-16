@@ -11,19 +11,53 @@ import {applicationSourceRows} from '../../modules/applications/application-sour
 import {sameApplicationUrl} from '../../modules/applications/application-identity.mjs';
 import {applicationImportKey,importedApplicationData,APPLICATION_TRANSFER_MAX_BYTES} from '../../modules/record-transfer/application-transfer.js';
 import { createApplicationRepository } from './application-repository.js';
+import { applicationTarget, canonicalJobrightPostingUrl, isEmployerTarget, isJobrightId, jobrightPostingUrl, normalizeCompanyName } from '../../modules/job-capture/jobright-job.js';
 
 export const DOCK_RECORD_OPERATIONS = ['DOCK_RECORDS_STATE', 'DOCK_RECORDS_DOCUMENT_PREVIEW', 'DOCK_RECORDS_MUTATE', 'DOCK_RECORDS_STUDIO', 'DOCK_RECORDS_RESUME','DOCK_RECORDS_OPEN_RESUME','DOCK_RECORDS_CV_INPUT'];
+export const JOBRIGHT_RECORD_OPERATIONS = ['JOBRIGHT_CHECK_COMPANY', 'JOBRIGHT_SAVE_JOB'];
 export const APPLICATION_STAGES = ['applied', 'screen', 'interview', 'offer', 'rejected', 'archived'];
 const key = 'dock-job-records:v1';
+const requirementsBackupKey = 'dock-job-requirements-backup:v1';
 const hash = value => { let result = 2166136261; for (const c of value) result = Math.imul(result ^ c.charCodeAt(0),16777619); return (result >>> 0).toString(16); };
 const signature = raw => JSON.stringify([raw.id ?? null, raw.jobLink, raw.jobTitle, raw.companyName, raw.companyLink, raw.date, raw.profileName, raw.status]);
 const identity = raw => raw.id ? `remote:${raw.id}` : `legacy:${hash(JSON.stringify([raw.jobLink,raw.jobTitle,raw.companyName,raw.date,raw.profileName]))}`;
 const anchor = raw => JSON.stringify([raw.jobLink,raw.date,raw.profileName]);
 const empty = () => ({ schemaVersion: 1, jobs: [], applications: {}, aliases: {}, receipts: {} });
 
+function takeRetiredJobRequirements(record) {
+  if (!record) return null;
+  const fields = {};
+  for (const name of ['requiredExperience', 'requiredSkills']) {
+    if (!Object.hasOwn(record, name)) continue;
+    fields[name] = record[name];
+    delete record[name];
+  }
+  return Object.keys(fields).length ? fields : null;
+}
+
+function removeSavedJobRequirements(saved) {
+  const backup = [];
+  function archive(path, record) {
+    const fields = takeRetiredJobRequirements(record);
+    if (fields) backup.push({ path, fields });
+  }
+  for (const record of saved.jobs) {
+    archive(['jobs', record.id], record);
+    archive(['jobs', record.id, 'aiApply', 'input', 'job'], record.aiApply?.input?.job);
+  }
+  for (const [id, record] of Object.entries(saved.applications || {})) {
+    archive(['applications', id], record);
+    archive(['applications', id, 'deletedRecord'], record?.deletedRecord);
+  }
+  for (const [id, receipt] of Object.entries(saved.receipts || {})) {
+    archive(['receipts', id, 'deletedRecord'], receipt?.deletedRecord);
+  }
+  return backup;
+}
+
 export function createDockRecordsService({
   browser, storage, profiles, drafts, prompts, validateResume, makeSnapshot, parseCoverLetter,
-  resumeExports, renderRecordPDF, openStudio,
+  resumeExports, renderRecordPDF, openStudio, readCloudRecords,
   applicationRepository = createApplicationRepository(browser.storage.local),
   now = () => new Date().toISOString(),
 }) {
@@ -53,10 +87,18 @@ export function createDockRecordsService({
         record.status='Ready';if(extra)Object.assign(extra,{state:'ready',needsAction:false,error:''});readyChanged=true;
       }
     }
-    if(readyChanged)await write(saved);
+    const removed = removeSavedJobRequirements(saved);
+    if (removed.length) {
+      const existing = (await storage.get(requirementsBackupKey))[requirementsBackupKey] ?? [];
+      // Commit the backup and the cleaned records in the same IndexedDB transaction.
+      await write(saved, { [requirementsBackupKey]: [...existing, ...removed] });
+    } else if (readyChanged) await write(saved);
     return saved;
   }
-  async function write(saved) { await storage.set({ [key]: saved }); await browser.storage.local.set({'ai-apply-queue-revision':crypto.randomUUID()}); }
+  async function write(saved, relatedUpdates = {}) {
+    await storage.set({ ...relatedUpdates, [key]: saved });
+    await browser.storage.local.set({ 'ai-apply-queue-revision': crypto.randomUUID() });
+  }
   async function rawApplications() {
     return (await applicationRepository.read()).applications;
   }
@@ -133,14 +175,48 @@ export function createDockRecordsService({
     const {draft,snapshot}=await resumeEditor.prepare({...record,candidateId:record.candidateId||candidate.id},input);
     return {coverLetterRaw,coverLetterEnabled,resume:{cvJsonRaw:draft.cvJsonRaw,coverLetterRaw,coverLetterEnabled,documentTemplate:draft.documentTemplate,snapshot,inputRevision:record.inputRevision||1,candidateRevision:candidate.revision,version:(record.resume?.version||0)+1,savedAt:now()}};
   }
-  function importedJob(candidate,library,input){
+  function newQueuedJob(candidate,library,input,eventLabel){
     if(!input||typeof input!=='object')fail('INVALID_REQUEST','Enter valid job fields.');
     const jobUrl=url(input.url),templateId=candidate.document.applicationPreferences?.assignedPromptTemplateId||library.selectedId;
     return {id:crypto.randomUUID(),type:'queue',candidateId:candidate.id,candidateName:candidate.document.candidate.name,candidateRevision:candidate.revision,
       company:text(input.company,300,'a company name',true),role:text(input.role,500,'a role',true),salary:text(input.salary||'',200,'a salary'),url:jobUrl,
       description:text(input.description,160000,'a job description',true),notes:'',conversationUrl:'',promptTemplateId:templateId,
       promptSnapshot:structuredClone(library.templates.find(item=>item.id===templateId)||library.templates.find(item=>item.id===library.selectedId)),
-      status:'Queued',revision:1,inputRevision:1,attempt:0,resume:null,resumeHistory:[],createdAt:now(),updatedAt:now(),events:[{label:'Job imported from CSV',at:now()}]};
+      status:'Queued',revision:1,inputRevision:1,attempt:0,resume:null,resumeHistory:[],createdAt:now(),updatedAt:now(),events:[{label:eventLabel,at:now()}]};
+  }
+  async function jobrightRecord(saved, operation, payload) {
+    const { jobId, company } = payload;
+    if (!isJobrightId(jobId) || !normalizeCompanyName(company)) fail('INVALID_REQUEST', 'Jobright did not provide a listing ID and company name.');
+    const candidate = await profiles.bootstrap();
+    if (!candidate) fail('CANDIDATE_REQUIRED', 'Create a candidate profile in Settings before capturing jobs.');
+    const active = saved.jobs.filter(record => !record.deletedAt);
+    // The source ID makes a retry finish tracking the saved job after an interruption.
+    const captured = active.find(record => record.jobrightId === jobId && record.candidateId === candidate.id);
+    if (captured) return { status: 'saved', id: captured.id };
+    const sourceUrl = jobrightPostingUrl(jobId);
+    const companyKey = normalizeCompanyName(company);
+    const isCompany = value => normalizeCompanyName(value) === companyKey;
+    if (active.some(record => isCompany(record.company) || canonicalJobrightPostingUrl(record.sourceUrl || record.url) === sourceUrl) ||
+        (await rawApplications()).some(row => isCompany(row.companyName))) {
+      return { status: 'duplicate' };
+    }
+    const cloud = await readCloudRecords?.();
+    if (cloud?.companies?.some(isCompany) || cloud?.applications?.some(record => isCompany(record.company)) || cloud?.jobs?.some(record => isCompany(record.company))) {
+      return { status: 'duplicate' };
+    }
+    if (operation === 'JOBRIGHT_CHECK_COMPANY') return { status: 'new' };
+
+    const target = applicationTarget(payload.url);
+    if (!isEmployerTarget(target)) fail('INVALID_REQUEST', 'Use a validated employer or ATS application URL.');
+    if (active.filter(record => !record.applicationId).length >= 500) fail('QUEUE_LIMIT', 'The queue supports up to 500 active jobs.');
+    const record = newQueuedJob(candidate, await prompts.read(), { ...payload, url: target.href }, 'Job captured from Jobright AI');
+    Object.assign(record, {
+      salary: record.salary || null, applicationUrl: target.href, jobrightId: jobId,
+      sourceUrl,
+    });
+    saved.jobs.unshift(record);
+    await write(saved);
+    return { status: 'created', id: record.id };
   }
   async function trackSubmission(saved,payload){
     const candidate=await profiles.get(payload.candidateId);
@@ -234,7 +310,7 @@ export function createDockRecordsService({
         const duplicate=queueJobKey(input?.url);if(duplicate&&known.has(duplicate)){importReport.skipped++;continue;}
         try{
           if(active>=500)fail('QUEUE_LIMIT','The queue supports up to 500 active jobs.');
-          const record=importedJob(candidate,library,input);saved.jobs.unshift(record);known.add(queueJobKey(record.url));active++;importReport.imported++;
+          const record=newQueuedJob(candidate,library,input,'Job imported from CSV');saved.jobs.unshift(record);known.add(queueJobKey(record.url));active++;importReport.imported++;
         }catch(error){if(!error.code)throw error;importReport.failed++;if(importReport.errors.length<20)importReport.errors.push({row:index+2,message:error.message});}
       }
       selectedId=null;
@@ -326,7 +402,8 @@ export function createDockRecordsService({
         const fields = payload.fields || {}, description = text(fields.description,160000,'a job description',true), jobUrl = url(fields.url);
         const attachments=await documents(record,fields);
         const changed = description !== record.description || jobUrl !== record.url;
-        Object.assign(record, { description, url: jobUrl, salary:fields.salary===undefined?record.salary||'':text(fields.salary,200,'a salary'),notes: text(fields.notes || '',10000,'notes'), conversationUrl: conversation(fields.conversationUrl || '') });
+        const salary = fields.salary === undefined ? record.salary : text(fields.salary,200,'a salary');
+        Object.assign(record, { description, url: jobUrl, salary:salary||(record.salary===null?null:''),notes: text(fields.notes || '',10000,'notes'), conversationUrl: conversation(fields.conversationUrl || '') });
         if (changed) { record.inputRevision++; record.status = 'Queued'; if (record.resume) record.resumeHistory.unshift(record.resume); record.resume = null; record.error = ''; }
         if('resume' in attachments){if(record.resume)record.resumeHistory.unshift(record.resume);Object.assign(record,attachments);if(record.resume){record.resume.inputRevision=record.inputRevision;record.status='Ready';record.error='';}else if(record.status==='Ready')record.status='Queued';}
         touch(record, changed ? 'Job inputs changed; prepare a new resume' : 'Record updated');
@@ -391,7 +468,7 @@ export function createDockRecordsService({
       const duplicate=jobUrl&&[...saved.jobs.filter(item=>item.id!==request.id&&!item.deletedAt),...existingApplications.map(item=>({url:item.jobLink}))].some(item=>queueJobKey(item.url)===queueJobKey(jobUrl));
       if(duplicate&&(!previous||previous.url!==jobUrl))fail('DUPLICATE_JOB','This application link is already saved.');
       const fields={company:text(input.company||'',300,'a company name',!pending),role:text(input.role||'',500,'a role',!pending),
-        description:text(input.description||'',160000,'a job description',!pending&&request.input.tailor!==false),url:jobUrl,salary:text(input.salary||'',200,'a salary'),
+        description:text(input.description||'',160000,'a job description',!pending&&request.input.tailor!==false),url:jobUrl,salary:text(input.salary||'',200,'a salary')||(previous?.salary===null?null:''),
         ...capturedJobDetails(input)};
       const timestamp=now(),templateId=candidate.document.applicationPreferences?.assignedPromptTemplateId||library.selectedId;
       const record=previous||{id:request.id,type:'queue',candidateId:candidate.id,candidateName:candidate.document.candidate.name,candidateRevision:candidate.revision,
@@ -413,6 +490,7 @@ export function createDockRecordsService({
       const chat=request.manualChatUrl||'';
       if(chat){let parsed;try{parsed=new URL(chat);}catch{}if(!parsed||parsed.protocol!=='https:'||!['chatgpt.com','chat.deepseek.com'].includes(parsed.hostname)||parsed.username||parsed.password)fail('INVALID_REQUEST','Use a saved ChatGPT or DeepSeek conversation URL.');}
       record.conversationUrl=chat;record.aiApply={...structuredClone(request),sharedResumeVersion:record.resume?.version};delete record.aiApply.canonicalRevision;
+      takeRetiredJobRequirements(record.aiApply.input?.job);
       record.status=record.resume&&!request.documentsStale?'Ready':request.state==='attention'?'Failed':'Queued';
       if(isJobReady({...record,documentsStale:request.documentsStale})){record.status='Ready';Object.assign(record.aiApply,{state:'ready',needsAction:false,error:''});}
       if(request.state==='cancelled')record.deletedAt=timestamp;
@@ -425,6 +503,7 @@ export function createDockRecordsService({
   }
   return { handle: (operation, payload, sender) => serial(async () => {
     const saved = await read();
+    if (JOBRIGHT_RECORD_OPERATIONS.includes(operation)) return applicationRepository.runExclusive(() => jobrightRecord(saved, operation, payload));
     if(operation==='AI_APPLY_READ')return aiQueueState(saved,await profiles.bootstrap());
     if(operation==='AI_APPLY_COMMIT')return aiApplyCommit(saved,payload);
     if(operation==='DOCK_RECORDS_TRACK_SUBMISSION')return applicationRepository.runExclusive(()=>trackSubmission(saved,payload));
