@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Window} from 'happy-dom';
-import {sameApplicationUrl,isApplicationTransition} from '#runtime/ai-apply/src/application-identity.mjs';
+import {sameApplicationUrl,isApplicationTransition,matchesApplicationFollowUp} from '#runtime/ai-apply/src/application-identity.mjs';
 import {applicationControl,applicationFormSubmission} from '#runtime/studio/apply-navigation.js';
 import {createApplyLifecycle} from '#runtime/studio/apply-lifecycle.js';
 import {createApplyForm} from '#runtime/studio/dock-apply-form.js';
@@ -41,6 +41,19 @@ test('explicit transitions preserve unknown wizard steps and reject a different 
   assert.equal(isApplicationTransition(session,'https://employer.test/jobs/456',1001),false);
   assert.equal(isApplicationTransition(session,'https://unrelated.test/application/step2',1001),false);
   assert.equal(isApplicationTransition(session,'https://employer.test/application/step2',200000),false);
+});
+
+test('the capture gate recognizes follow-up pages only in the bound application tab', () => {
+  const listingUrl = 'https://employer.test/jobs/123';
+  const targetUrl = 'https://employer.test/application/step-1';
+  const session = { tabId: 7, phase: 'questions', listingUrl, targetUrl, visitedUrls: [listingUrl, targetUrl] };
+  const next = 'https://employer.test/application/step-2';
+  assert.equal(matchesApplicationFollowUp(session, next, 7), true);
+  assert.equal(isApplicationTransition(session, next), false);
+  assert.equal(matchesApplicationFollowUp(session, next, 8), false);
+  assert.equal(matchesApplicationFollowUp(session, 'https://employer.test/jobs/456/apply', 7), false);
+  assert.equal(matchesApplicationFollowUp(session, 'https://unrelated.test/application/step-2', 7), false);
+  assert.equal(matchesApplicationFollowUp({ ...session, phase: 'submitted' }, 'https://employer.test/thank-you', 7), true);
 });
 
 test('Open application reuses the bound wizard tab in its window instead of opening the listing again',async()=>{
@@ -89,6 +102,7 @@ async function tracked(t){
 
 test('Apply intent survives Chrome reporting the destination URL before the source click arrives',async t=>{
  const app=await tracked(t),run=await app.saved(),destination='https://example.test/application/start';
+ await app.event({kind:'navigation'},{url:destination});assert.equal((await app.saved()).epoch,run.epoch);
  const result=await app.pageEvent({kind:'intent',action:'apply',url:app.job.url,targetUrl:destination,runId:`${run.id}:${run.epoch||0}`,token:run.trackingToken},{id:app.browser.runtime.id,url:app.job.url,documentId:'document-7',frameId:0,tab:{id:7,windowId:41,url:destination}});
  assert.equal(result.watch,true);assert.equal((await app.saved()).navigationIntent.targetUrl,destination);
  app.employer('<form><label>Street address<input></label></form>',destination);await app.event({kind:'ready'},{url:destination});assert.notEqual((await app.saved()).phase,'paused');assert.ok((await app.saved()).fields.some(field=>field.label==='Street address'));
@@ -107,6 +121,31 @@ test('passive tracking survives Next and reload, keeps fields empty, and records
   const count=(await app.recordsRequest('DOCK_RECORDS_STATE')).applications.length;
   await app.event({kind:'state',scan:page.form.scan(),receipt:{kind:'receipt',text:'Thank you for applying'}},{url:page.page.location.href});
   assert.equal((await app.recordsRequest('DOCK_RECORDS_STATE')).applications.length,count);
+});
+
+test('a submitted application keeps follow-up URLs after switching jobs and restarting the worker', async t => {
+  const app = await tracked(t);
+  await app.action(await app.saved(), 'confirm-submission');
+  const next = await app.ready(await app.create('jobs/another'));
+  app.employer('<form><label>Email<input name="email"></label></form>', next.url, 8);
+  await app.request('DOCK_APPLY_TRACK', { jobId: next.id, tabId: 8 });
+  app.restart();
+
+  const receipt = 'https://example.test/thank-you', nextSteps = 'https://example.test/application/next-steps';
+  for (const url of [receipt, nextSteps, 'https://example.test/jobs/unrelated']) {
+    app.employer('<main>Employer page</main>', url, 7);
+    await app.pageEvent({ kind: url === nextSteps ? 'navigation' : 'ready', url }, {
+      id: app.browser.runtime.id, frameId: 0, url, tab: { id: 7, windowId: 41, url },
+    });
+  }
+  app.restart();
+  const state = await app.request('DOCK_APPLY_STATE');
+  const submitted = state.submittedApplications.find(session => session.jobId === app.job.id);
+  assert.equal(state.run.jobId, next.id);
+  assert.deepEqual(submitted.visitedUrls, [app.job.url, receipt, nextSteps]);
+  assert.equal(submitted.phase, 'submitted');
+  assert.equal(matchesApplicationFollowUp(submitted, 'https://example.test/jobs/unrelated', 7), false);
+  assert.equal((await app.recordsRequest('DOCK_RECORDS_STATE')).applications.length, 2);
 });
 
 test('validation errors cancel submission intent and unrelated jobs pause the binding',async t=>{

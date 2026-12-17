@@ -52,6 +52,12 @@ test('submission status disables Autofill without inspecting or restarting the s
   const f=await fixture(t,{selected:null,state:{submission:{tabId:7,phase:'submitting',url:job.input.job.url}}});assert.equal(f.button.textContent.trim(),'Submitting…');assert.equal(f.button.disabled,true);
   f.current.submission.phase='submitted';await f.controller.refresh();assert.equal(f.button.textContent.trim(),'Submitted');assert.equal(f.button.dataset.submissionStatus,'submitted');assert.equal(f.button.disabled,true);
   f.button.click();assert.ok(!f.calls.some(call=>['DOCK_APPLY_START','DOCK_APPLY_ACTION','DOCK_APPLY_INSPECT'].includes(call.operation)));
+  f.current.submission=null;
+  f.current.submittedApplications=[{tabId:7,phase:'submitted',listingUrl:job.input.job.url,targetUrl:job.input.job.url}];
+  f.current.tabs=[{id:7,active:true,url:'https://employer.test/thank-you'}];
+  await f.controller.refresh();assert.equal(f.button.textContent.trim(),'Submitted');assert.equal(f.button.disabled,true);
+  f.current.tabs=[{id:7,active:true,url:'https://employer.test/jobs/another'}];
+  await f.controller.refresh();assert.equal(f.button.textContent.trim(),'Autofill');assert.equal(f.button.disabled,false);
   f.current.tabs=[{id:8,active:true,url:'https://another.test/apply'}];await f.controller.refresh();assert.equal(f.button.disabled,false);assert.equal(f.button.textContent.trim(),'Autofill');
 });
 

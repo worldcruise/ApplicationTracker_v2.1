@@ -327,12 +327,12 @@ test('Dashboard back navigation is immediate even when saving queue state fails'
   await delay(10);assert.match(app.$('#jr-feedback').textContent,/Unsaved edits remain/);
 });
 
-test('the sidebar shows application and queue counts without Meetings and Resume Studio shortcuts',async t=>{
+test('the sidebar shows application and queue counts with a Resume Studio shortcut',async t=>{
   const page=new Window();page.document.body.innerHTML=DASHBOARD_MARKUP;const root=page.document.querySelector('#at-reference-dock'),f=await dockFixture(t);
   await f.browser.storage.local.set({appliedList:createMeetingSamples()});
-  f.browser.runtime.sendMessage=async message=>({ok:true,result:message.operation==='DOCK_RECORDS_STATE'?{jobs:[{id:'one',status:'Ready'},{id:'two',status:'Queued'}],applications:[]}:{candidate:null,candidates:[]}});
+  f.browser.runtime.sendMessage=async message=>({ok:true,result:message.operation==='DOCK_RECORDS_STATE'?{jobs:[{id:'one',status:'Ready'},{id:'two',status:'Queued'}],applications:[]}:{candidate:await f.deps.profiles.bootstrap()}});
   let selected;
-  const close=mountReferenceDashboard(root,f.browser,{privateStorage:f.storage,onApplications:tab=>{selected=tab;}});t.after(async()=>{close();await page.happyDOM.abort();});
+  const {close}=mountReferenceDashboard(root,f.browser,{privateStorage:f.storage,onApplications:tab=>{selected=tab;}});t.after(async()=>{close();await page.happyDOM.abort();});
   await until(()=>root.querySelector('.rd-stat-resume strong').textContent==='2');
   assert.ok(root.querySelector('.rd-stats').firstElementChild.classList.contains('rd-stat-applications'));
   assert.equal(root.querySelector('.rd-stat-resume .rd-stat-label').textContent,'Pending');
@@ -340,7 +340,8 @@ test('the sidebar shows application and queue counts without Meetings and Resume
   assert.equal(root.querySelector('.rd-queue-summary,.rd-action-count'),null);
   assert.equal(root.querySelectorAll('.rd-stat').length,2);
   assert.deepEqual([...root.querySelectorAll('.rd-section-title')].map(heading=>heading.textContent),['Today','Quick Actions']);
-  assert.equal(root.querySelector('.rd-stat-meetings,[data-action="Meetings"],[data-action="Resume Studio"]'),null);
+  assert.equal(root.querySelector('.rd-stat-meetings,[data-action="Meetings"]'),null);
+  assert.equal(root.querySelector('[data-action="Resume Studio"]').textContent.trim(),'Resume Studio');
   assert.equal(root.querySelector('.rd-stat-hint'),null);
   root.querySelector('.rd-stat-resume').click();await until(()=>selected==='queue');
   assert.match(root.querySelector('.rd-logo img').src,/icon\.png$/);
@@ -364,7 +365,7 @@ test('the sidebar shows progress for today’s submissions and updates when the 
       ? { jobs: [], applications: [{ id: 'cloud', role: 'Cloud application', createdAt: today, readOnly: true }] }
       : { candidate: null },
   });
-  const close = mountReferenceDashboard(root, f.browser, { privateStorage: f.storage });
+  const { close } = mountReferenceDashboard(root, f.browser, { privateStorage: f.storage });
   t.after(async () => { close(); await page.happyDOM.abort(); });
   const progress = root.querySelector('#rd-goal-progress');
   const count = root.querySelector('#rd-goal-count');
@@ -389,7 +390,7 @@ test('dock logo opens Dashboard within the panel',async t=>{
   const page=new Window();page.document.body.innerHTML=DASHBOARD_MARKUP;const root=page.document.querySelector('#at-reference-dock'),f=await dockFixture(t);
   f.browser.runtime.sendMessage=async()=>({ok:true,result:{candidate:null,candidates:[]}});
   let shown=0;
-  const close=mountReferenceDashboard(root,f.browser,{onDashboard:()=>shown++});t.after(async()=>{close();await page.happyDOM.abort();});
+  const {close}=mountReferenceDashboard(root,f.browser,{onDashboard:()=>shown++});t.after(async()=>{close();await page.happyDOM.abort();});
   const logo=root.querySelector('button.rd-brand');assert.equal(logo.getAttribute('aria-label'),'Open Dashboard');logo.querySelector('img').dispatchEvent(new page.MouseEvent('click',{bubbles:true}));
   assert.equal(shown,1);
   assert.equal(f.tabs.length,0);
@@ -398,10 +399,10 @@ test('dock logo opens Dashboard within the panel',async t=>{
 test('dock Applications opens its internal workspace and the original dashboard remains mounted',async t=>{
   const page=new Window();page.document.body.innerHTML=DASHBOARD_MARKUP;const root=page.document.querySelector('#at-reference-dock');let opened;
   const f=await dockFixture(t),previous=globalThis.document;globalThis.document=page.document;
-  f.browser.runtime.sendMessage=async()=>({ok:true,result:{candidate:null,candidates:[]}});
-  const close=mountReferenceDashboard(root,f.browser,{onApplications:tab=>{opened=tab;}});
-  try{await delay(10);root.querySelector('[data-action="Applications"]').click();await until(()=>opened);assert.equal(opened,'applications');assert.equal(f.tabs.length,0);assert.ok(root.querySelector('.rd-main'));}
-  finally{close();globalThis.document=previous;await page.happyDOM.abort();}
+  f.browser.runtime.sendMessage=async()=>({ok:true,result:{candidate:await f.deps.profiles.bootstrap()}});
+  const dashboard=mountReferenceDashboard(root,f.browser,{onApplications:tab=>{opened=tab;}});
+  try{await dashboard.ready;root.querySelector('[data-action="Applications"]').click();await until(()=>opened);assert.equal(opened,'applications');assert.equal(f.tabs.length,0);assert.ok(root.querySelector('.rd-main'));}
+  finally{dashboard.close();globalThis.document=previous;await page.happyDOM.abort();}
 });
 
 test('actual dock entry point switches to the workspace and back without navigating a web page',async t=>{
@@ -434,9 +435,11 @@ test('actual dock entry point switches to the workspace and back without navigat
     const frame=page.document.querySelector('.dock-ai-apply-frame');assert.ok(frame);assert.equal(page.document.querySelector('#apply-ready-queue-design'),null);
     await until(()=>frame.src.includes('windowId='));const url=new URL(frame.src);
     page.dispatchEvent(new page.MessageEvent('message',{source:frame.contentWindow,origin:'chrome-extension://dock-test',data:{type:'ai-apply.ready',nonce:url.searchParams.get('nonce')}}));await delay(5);
-    page.document.querySelector('.dock-ai-apply .dock-workspace-header button').click();assert.equal(page.document.querySelector('.rd-main').hidden,false);
+    page.document.querySelector('.rd-brand').click();assert.equal(page.document.querySelector('.rd-main').hidden,false);
     assert.equal(page.document.querySelector('#job-records-design').hidden,true);assert.equal(f.tabs.length,0);
-    page.document.querySelector('.rd-stat-resume').click();await until(()=>page.document.querySelector('#at-reference-dock').dataset.dockView==='apply');assert.equal(page.document.querySelectorAll('.dock-ai-apply-frame').length,1);
+    page.document.querySelector('.rd-stat-resume').click();
+    await until(()=>page.document.querySelector('#at-reference-dock').dataset.dockView==='apply');
+    assert.equal(frame.closest('.dock-view-host').hidden,false);
     page.dispatchEvent(new page.MessageEvent('message',{source:frame.contentWindow,origin:'chrome-extension://dock-test',data:{type:'ai-apply.open-profile',nonce:url.searchParams.get('nonce')}}));
     await until(()=>page.document.querySelector('.native-panel-settings .af-profile'));
     assert.equal(page.document.querySelector('.native-panel-content').hidden,true);
@@ -448,5 +451,6 @@ test('actual dock entry point switches to the workspace and back without navigat
     await until(()=>!page.document.querySelector('.native-panel-content').hidden);
     assert.equal(page.document.querySelector('.dock-ai-apply-frame'),frame);
     assert.equal(f.tabs.length,0);
+    assert.equal(page.document.querySelector('.jr-ai-tab-monitor'),null);
   }finally{page.dispatchEvent(new page.Event('pagehide'));for(const[name,value]of Object.entries(previous))globalThis[name]=value;await page.happyDOM.abort();}
 });

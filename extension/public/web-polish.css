@@ -1,6 +1,5 @@
 /* Web workspace type scale and navigation. Native dock and PDF text retain
    their own sizing; controls use the existing Autofill settings as a reference. */
-.workspace-topbar-start{display:flex;align-items:center;gap:16px;min-width:0;}
 .workspace-icon-button.workspace-sidebar-toggle{flex:none;width:36px;height:36px;padding:7px;border:1px solid var(--color-line);border-radius:10px;background:var(--color-surface);color:var(--color-muted);box-shadow:0 1px 2px #18233906;cursor:pointer;transition:background .15s,border-color .15s,color .15s,box-shadow .15s,transform .15s;}
 .workspace-sidebar-toggle svg{width:20px;height:20px;stroke-linecap:round;stroke-linejoin:round;}
 .workspace-icon-button.workspace-sidebar-toggle:hover{color:var(--color-accent);background:var(--color-accent-soft);border-color:color-mix(in srgb,var(--color-accent) 40%,var(--color-line));box-shadow:0 2px 6px #6550ce12;}
@@ -8,9 +7,8 @@
 .workspace-icon-button.workspace-sidebar-toggle:active{transform:scale(.95);box-shadow:none;}
 .workspace-icon-button.workspace-sidebar-toggle:focus-visible{outline:2px solid var(--color-accent);outline-offset:3px;}
 @media(prefers-reduced-motion:reduce){.workspace-icon-button.workspace-sidebar-toggle{transition:none;}.workspace-icon-button.workspace-sidebar-toggle:active{transform:none;}}
-.workspace-breadcrumb{min-width:0;flex-wrap:wrap;line-height:1.5;}
 .autofill-web-link{font-size:14px;line-height:1.5;min-height:42px;}
-.workspace-breadcrumb,.workspace-profile{font-size:14px;}
+.workspace-profile{font-size:14px;}
 .web-app-main{font-size:16px;line-height:1.6;}
 .web-app-main p{font-size:16px;line-height:1.65;}
 .web-app-main :is(.web-button,.workspace-tabs button,.meeting-filter select,.meetings-timezone,.meetings-clock){font-size:14px;line-height:1.5;}
@@ -55,8 +53,8 @@
   html[data-web-sidebar-collapsed=true] .web-header-actions{flex-direction:column;justify-content:center;gap:14px;width:100%;}
   html[data-web-sidebar-collapsed=true] .workspace-profile{padding:0;}
 }
-@media(max-width:999px){html[data-web-sidebar-collapsed=true] .autofill-web-nav{display:none;}.workspace-topbar-start{gap:10px;}}
-@media(max-width:600px){.workspace-breadcrumb{font-size:12px;}.web-app-main{font-size:15px;}.web-app-main .af-profile-page .af-content{padding:16px;}}
+@media(max-width:999px){html[data-web-sidebar-collapsed=true] .autofill-web-nav{display:none;}}
+@media(max-width:600px){.web-app-main{font-size:15px;}.web-app-main .af-profile-page .af-content{padding:16px;}}
 .web-app-main .applications-page[data-record-layout=list] table{width:100%;border-collapse:collapse;}
 .web-app-main .applications-page[data-record-layout=list] :is(th,td){padding:12px 14px;vertical-align:middle;text-align:left;}
 .web-app-main .applications-page[data-record-layout=list] th{font-size:13px;font-weight:600;line-height:1.4;}

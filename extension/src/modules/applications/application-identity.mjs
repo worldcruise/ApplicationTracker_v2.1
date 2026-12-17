@@ -39,8 +39,17 @@ export function sameApplicationUrl(left,right){
   if(!applicationPageKey(left)||!applicationPageKey(right))return false;
   const a=applicationIdentity(left),b=applicationIdentity(right);return a&&b&&a.key===b.key||applicationPageKey(left)===applicationPageKey(right);
 }
+export function applicationSessionUrls(session){
+  return [session?.listingUrl,session?.applicationUrl,session?.targetUrl,...session?.visitedUrls||[]].filter(Boolean);
+}
+export function applicationSessionDetails(session){
+  if(!session)return null;
+  const {id,jobId,candidateId,tabId,phase,listingUrl,applicationUrl,targetUrl,visitedUrls,navigationIntent}=session;
+  return {id,jobId,candidateId,tabId,phase,listingUrl,applicationUrl,targetUrl,visitedUrls,navigationIntent};
+}
 export function matchesApplicationSession(session,url,tabId){
-  return !!session&&session.phase!=='cancelled'&&(!Number.isInteger(tabId)||session.tabId===tabId)&&[session.listingUrl,session.applicationUrl,...session.visitedUrls||[]].some(saved=>sameApplicationUrl(saved,url));
+  return !!session&&session.phase!=='cancelled'&&(!Number.isInteger(tabId)||session.tabId===tabId)&&
+    [session.listingUrl,session.applicationUrl,...session.visitedUrls||[]].some(saved=>sameApplicationUrl(saved,url));
 }
 function sameRegistrationSite(previous, next) {
   if (next.protocol !== 'https:' || previous?.origin !== next.origin) return false;
@@ -57,6 +66,8 @@ function sameRegistrationSite(previous, next) {
   }
   return false;
 }
+const applicationStepPath = /\/(?:apply|application|login|signin|auth|account|register|questions|questionnaire|profile|review|step[-_]?\d*|steps|confirmation|thanks|thank-you|submitted|success|complete|jobTasks)(?:\/|$)/i;
+
 export function isApplicationTransition(session,url,now=Date.now()){
   const next=applicationUrl(url);if(!next)return false;
   if(matchesApplicationSession(session,url))return true;
@@ -72,8 +83,20 @@ export function isApplicationTransition(session,url,now=Date.now()){
   const established=[session.listingUrl,session.applicationUrl,...session.visitedUrls||[]].map(applicationIdentity).find(identity=>identity&&identity.provider!=='page'&&identity.provider===b?.provider);
   if(intent.kind!=='apply'&&established&&established.key!==b.key)return false;
   if(intent.targetUrl&&applicationPageKey(intent.targetUrl)===applicationPageKey(url))return true;
-  return (previous.origin===next.origin||intent.kind==='apply'&&handoff?.origin===next.origin)&&(/\/(?:apply|application|login|signin|auth|account|questions|profile|review|step\d*|confirmation|thanks|thank-you|submitted|success|complete|jobTasks)(?:\/|$)/i.test(next.pathname)||next.pathname===previous.pathname);
+  return (previous.origin===next.origin||intent.kind==='apply'&&handoff?.origin===next.origin)&&(applicationStepPath.test(next.pathname)||next.pathname===previous.pathname);
 }
 export function confirmationRoute(value){
   const url=applicationUrl(value);return !!url&&(/\/(?:confirmation|thanks|thank-you|submitted|success|complete|completed)(?:\/|$)/i.test(url.pathname)||/\/jobTasks\/completed\/application/.test(url.pathname));
+}
+
+// Capture can stay out of an application's way without granting permission to
+// fill or record a submission on an unverified page.
+export function matchesApplicationFollowUp(session,url,tabId){
+  if(!session||session.phase==='cancelled'||!Number.isInteger(tabId)||session.tabId!==tabId)return false;
+  if(sameApplicationUrl(session.targetUrl,url)||isApplicationTransition(session,url))return true;
+  const next=applicationUrl(url),previous=applicationUrl(session.targetUrl||session.applicationUrl);
+  if(!next||applicationIdentity(url)?.provider!=='page')return false;
+  const finishing=['submitting','submission-pending','submitted'].includes(session.phase);
+  if(finishing&&confirmationRoute(url))return applicationSessionUrls(session).some(saved=>applicationUrl(saved)?.origin===next.origin);
+  return previous?.origin===next.origin&&(applicationStepPath.test(previous.pathname)||confirmationRoute(previous.href))&&applicationStepPath.test(next.pathname);
 }

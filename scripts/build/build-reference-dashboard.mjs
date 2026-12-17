@@ -41,7 +41,8 @@ export async function buildReferenceDashboard(runtimeRoot) {
     '#301c32':'#f9edf9','#4c2751':'#ebd1ee','#d79cdb':'#aa5faf','#192e27':'#eaf6ef','#254a3d':'#cce7d8','#192d34':'#eaf4f8','#28434d':'#cde2eb',
     '#332319':'#fff1e6','#4c3526':'#efd6c0','#26202f':'#f2ecfa','#423350':'#dcd0ed','#d3c5e8':'#70528e',
   };
-  const light = styles[1].replace(/#at-reference-dock/g, 'html[data-theme="light"] #at-reference-dock').replace(/#[a-f\d]{6}\b/gi, color => palette[color] || color).replace('color-scheme:dark','color-scheme:light');
+  // Keep the light palette from outranking shared dock layout rules.
+  const light = styles[1].replace(/#at-reference-dock/g, ':where(html[data-theme="light"]) #at-reference-dock').replace(/#[a-f\d]{6}\b/gi, color => palette[color] || color).replace('color-scheme:dark','color-scheme:light');
   // Expose the existing Dashboard component colors to other dock views, without
   // introducing another palette. Their light values use the same mapping above.
   const background = selector => {

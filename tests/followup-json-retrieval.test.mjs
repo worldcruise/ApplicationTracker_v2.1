@@ -13,7 +13,7 @@ import {dockFixture,event,memoryStorage} from './helpers/dock-records-fixture.mj
 const profile={name:'Candidate',role:'Engineer',summary:'Builds services.',skills:[],experience:[],education:[]};
 const job={id:'job',input:{profile,prompt:'RESUME',job:{company:'Employer',role:'Engineer',url:'https://employer.test/job',description:'Build reliable services.'}}};
 const rejection={rejection:{reason:'Candidate information is missing'}};
-const document={resume:{company:'Employer',title:'Engineer',summary:'Uses the added candidate context.',skills:[],experience:[],education:[]}};
+const document={resume:{company:'Employer',title:'Engineer',summary:'Uses the added candidate context.',skills:[],experience:[],education:[]},salary:'$120,000 - $130,000 annually'};
 
 async function fixture(t,provider){
   const win=new Window({url:provider==='chatgpt'?'https://chatgpt.com/c/current':'https://chat.deepseek.com/a/chat/s/current'});t.after(()=>win.happyDOM.abort());
@@ -34,9 +34,9 @@ for(const provider of ['chatgpt','deepseek']){
     f.run.captureMode='latest-json';const answer=f.capture();assert.equal(answer.complete,true);assert.deepEqual(JSON.parse(answer.raw),document);
     assert.deepEqual(validateGeneration(answer.raw,job,'run','combined-json',{selectedModules:['resume']},{contractVersion:DOCUMENT_CONTRACT_VERSION}).document,document);
   });
-  test(`${provider}: latest unfenced JSON wins over the first code block`,async t=>{
+  test(`${provider}: refetch requires a code block in the latest reply`,async t=>{
     const f=await fixture(t,provider);f.user();f.reply(rejection);f.user('Added context');f.reply(document,{plain:true});f.run.captureMode='latest-json';
-    assert.deepEqual(JSON.parse(f.capture().raw),document);
+    assert.equal(f.capture().raw,'');
   });
   test(`${provider}: an unfinished newer JSON never falls back to the original rejection`,async t=>{
     const f=await fixture(t,provider);f.user();f.reply(rejection);f.user('Added context');f.reply('{"resume":',{streaming:true});f.run.captureMode='latest-json';
@@ -46,8 +46,8 @@ for(const provider of ['chatgpt','deepseek']){
     const f=await fixture(t,provider);f.user();f.reply(document);f.user('Check again');f.reply(rejection);f.run.captureMode='latest-json';
     assert.deepEqual(JSON.parse(f.capture().raw),rejection);
   });
-  test(`${provider}: refetch stops before another queued job's prompt in the same conversation`,async t=>{
-    const f=await fixture(t,provider);f.user();f.reply(rejection);f.user('Added candidate context');f.reply(document);f.user('GENERATE ANOTHER JOB');f.reply({resume:{...document.resume,company:'Another employer'}});f.run.captureMode='latest-json';f.run.captureBoundaries=['GENERATE ANOTHER JOB'];
+  test(`${provider}: refetch reads the last assistant code block without matching the original prompt`,async t=>{
+    const f=await fixture(t,provider);f.user('A different prompt');f.reply(rejection);f.user('Follow-up');f.reply(document);f.run.captureMode='latest-json';
     assert.deepEqual(JSON.parse(f.capture().raw),document);
   });
 }

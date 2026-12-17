@@ -53,7 +53,7 @@ test('JobPosting JSON-LD supplies job fields and preserves the application query
   assert.deepEqual(page.read().fields, {
     role: 'Data Engineer', company: 'Sample Labs', url: 'https://company.test/jobs/data-engineer', description,
     applicationUrl: 'https://company.test/apply/456?source=posting',
-    salary: 'USD 105,000–140,000 per year', employmentType: 'Full-time, Contract',
+    salary: 'USD 105,000–140,000 per year',
   });
 });
 
@@ -102,7 +102,7 @@ test('LinkedIn expands only the selected job description and ignores a stale job
   assert.equal(fields.role, 'Systems Engineer');
   assert.equal(fields.company, 'Sample Labs');
   assert.equal(fields.applicationUrl, 'https://employer.test/apply/1234');
-  assert.equal(fields.employmentType, 'Full-time');
+  assert.equal(fields.employmentType, undefined);
   assert.match(fields.description, /At least 4 years of engineering experience\./);
   assert.match(fields.description, /Required skills: Python, SQL, and C\+\+/);
   assert.deepEqual([expanded, otherClicks, reads], [1, 0, 2]);
@@ -133,7 +133,7 @@ test('Indeed uses the selected vjk panel and distinguishes listed pay from estim
   assert.equal(fields.role, 'Automation Engineer');
   assert.equal(fields.company, 'Example Engineering');
   assert.equal(fields.salary, '$45–$60 per hour');
-  assert.equal(fields.employmentType, 'Contract');
+  assert.equal(fields.employmentType, undefined);
   assert.match(fields.description, /2 years of experience with Python\./);
   assert.ok(missing.includes('applicationUrl'));
 });
@@ -157,7 +157,7 @@ test('HiringCafe uses the actual listing payload and leaves unpublished compensa
   assert.equal(fields.role, 'Backend Engineer');
   assert.equal(fields.company, 'Example Engineering');
   assert.equal(fields.applicationUrl, 'https://employer.test/jobs/22/apply');
-  assert.equal(fields.employmentType, 'Full-time');
+  assert.equal(fields.employmentType, undefined);
   assert.match(fields.description, /Required skills: Go, PostgreSQL/);
   assert.deepEqual(missing, ['salary']);
 });

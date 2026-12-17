@@ -5,7 +5,7 @@ import { cleanApplicationUrl } from '../job-capture/job-url.js';
 export function createManualJobForm({ openDialog, saveRequest }) {
   const q = selector => document.querySelector(selector);
   const dialog = q('#manual-job-dialog'), form = q('#manual-job-form'), status = q('#manual-job-status');
-  const fields = Object.fromEntries(['company','role','salary','url','applicationUrl','employmentType','description']
+  const fields = Object.fromEntries(['company','role','salary','url','applicationUrl','description']
     .map(key => [key, q(`#manual-job-${key}`)]));
   let current = null, busy = false, epoch = 0;
   form.addEventListener('input', event => {
@@ -19,10 +19,9 @@ export function createManualJobForm({ openDialog, saveRequest }) {
     event.preventDefault();
     if (!current || busy) return;
     const job = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value.trim()]));
-    if (!job.description) fields.description.setCustomValidity('Paste the job description to add this job.');
     try {
       if(current.options?.editJobId && !job.url) job.url='';
-      else {
+      else if(job.url) {
       const url = new URL(job.url);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
       if (current.options?.captureJobId && isHiringCafe(url.href)) throw new Error();
@@ -30,6 +29,8 @@ export function createManualJobForm({ openDialog, saveRequest }) {
       }
     } catch { fields.url.setCustomValidity('Enter an http:// or https:// job URL.'); }
     if (job.applicationUrl && !cleanApplicationUrl(job.applicationUrl)) fields.applicationUrl.setCustomValidity('Enter an http:// or https:// application URL.');
+    if (!job.applicationUrl && !job.url) fields.applicationUrl.setCustomValidity('Enter an application URL.');
+    if (!job.applicationUrl && job.url) job.applicationUrl = job.url;
     if (!form.reportValidity()) return;
     const { input, options } = current, ticket = epoch;
     job.provenance = Object.fromEntries(['company', 'role'].map(key => [key, !job[key] ? { kind: 'missing' } :
@@ -51,8 +52,8 @@ export function createManualJobForm({ openDialog, saveRequest }) {
   return { context: () => current && structuredClone(current.input), open(input, options, reason) {
     if (busy) return;
     current = structuredClone({ input, options }); epoch++;
-    fields.company.required = fields.role.required = Boolean(options?.captureJobId || options?.editJobId);
-    fields.url.required = !options?.editJobId;
+    fields.company.required = fields.role.required = false;
+    fields.url.required = false;
     q('#manual-job-title').textContent=options?.editJobId ? 'Edit job details' : 'Add job manually';
     q('#manual-job-save').textContent=options?.editJobId ? 'Save changes' : 'Add to queue';
     q('#manual-job-context').textContent = `Save for ${input.profile.name}`;

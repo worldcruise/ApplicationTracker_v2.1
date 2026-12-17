@@ -18,7 +18,7 @@ function text(tree) {
   return tree && typeof tree === 'object' ? text(tree.props?.children) : '';
 }
 
-test('Resume Studio renders the toolbar without workspace navigation or a breadcrumb', () => {
+test('workspace pages render without breadcrumbs and Resume Studio keeps its toolbar', () => {
   const React = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
     useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
@@ -30,7 +30,10 @@ test('Resume Studio renders the toolbar without workspace navigation or a breadc
   assert.ok(!nodes(studio).some(node => node.type === 'nav' || node.props['aria-controls'] === 'workspace-navigation'));
   assert.ok(nodes(studio).some(node => node.props['aria-label'] === 'Profile settings'));
   assert.ok(!text(studio).includes('Workspace'));
-  assert.equal(nodes(Header({ active: '/dashboard' })).filter(node => node.type === 'nav').length, 2);
+  for (const active of ['/dashboard', '/', '/meetings', '/settings', '/settings/profile', '/settings/ai/resume-generation', '/settings/other']) {
+    const navigation = nodes(Header({ active })).filter(node => node.type === 'nav');
+    assert.deepEqual(navigation.map(node => node.props.id), ['workspace-navigation'], active);
+  }
 });
 
 test('Resume Studio keeps its editor mounted beside the preview without the previous dock', async () => {

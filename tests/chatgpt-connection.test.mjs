@@ -4,11 +4,40 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {Window} from 'happy-dom';
+import {IDBFactory} from 'fake-indexeddb';
 import {createGenerationService} from '#runtime/ai-apply/src/generation-service.mjs';
+import {createGenerationStore} from '#runtime/ai-apply/src/generation-store.mjs';
+import {RESUME_PARALLEL_TABS_KEY} from '#runtime/ai-apply/src/document-settings.mjs';
+import {readAiTabCounts,openUnregisteredConversationTab} from '#runtime/ai-apply/src/ai-tabs.mjs';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const prompt='Saved JD rule\n\nSaved resume prompt\n\n{"requestId":"job"}';
+test('opening an original chat never uses registered tabs and reuses an idle unregistered tab',async()=>{
+  const target='https://chatgpt.com/c/original';
+  const tabs=[
+    {id:1,windowId:41,url:target,status:'complete',active:true},
+    {id:2,windowId:41,url:'https://chatgpt.com/c/other',status:'complete',active:false},
+  ];
+  const session=memoryStorage({'managed-ai-tab:1':'chatgpt'});
+  const updates=[],created=[];
+  const browser={
+    storage:{session},
+    tabs:{query:async()=>tabs,get:async id=>({...tabs.find(tab=>tab.id===id)}),update:async(id,patch)=>{updates.push({id,patch});return Object.assign(tabs.find(tab=>tab.id===id),patch);},create:async patch=>{created.push(patch);const tab={id:3,status:'complete',...patch};tabs.push(tab);return tab;}},
+    windows:{update:async()=>{}},
+    scripting:{executeScript:async spec=>spec.files?[{documentId:'doc-2'}]:[{result:{ready:true,busy:false,url:'https://chatgpt.com/c/other'}}]},
+  };
+  const opened=await openUnregisteredConversationTab('chatgpt',{url:target,browser,windowId:41});
+  assert.equal(opened.id,2);
+  assert.equal(tabs[1].url,target);
+  assert.equal(tabs[0].url,target);
+  assert.equal(created.length,0);
+  assert.ok(updates.every(update=>update.id===2));
+  await session.set({'managed-ai-tab:2':'chatgpt'});
+  const fresh=await openUnregisteredConversationTab('chatgpt',{url:target,browser,windowId:41});
+  assert.equal(fresh.id,3);
+  assert.deepEqual(created,[{url:target,active:true,windowId:41}]);
+});
 function storeFor(run){const state={runs:[structuredClone(run)]};return {state,read:async()=>structuredClone(state),get:async()=>structuredClone(state.runs[0]),change:async edit=>({value:structuredClone(edit(state))}),update:async(id,edit)=>{state.runs[0]=edit(structuredClone(state.runs[0]));return {value:structuredClone(state.runs[0])};}};}
 
 async function tabTask(t,{baseline,existing=false,loading=false,unexpected=false,posted=false}={}){
@@ -51,12 +80,12 @@ test('a prompt already posted before attaching is not sent again or excluded fro
   assert.equal(task.emitted.some(item=>item.kind==='authorize'),false);
 });
 
-function connection(t,{posted=false,submitted=false,changedState,inspectionGate,linked=false,provider='chatgpt',available=true}={}){
+function connection(t,{posted=false,submitted=false,changedState,inspectionGate,linked=false,provider='chatgpt',available=true,managedTabs=false}={}){
   const tab={id:7,windowId:1,url:'https://chatgpt.com/c/current',status:'complete'},events=event(),updates=[],probes=[];
   if(provider==='deepseek')tab.url='https://chat.deepseek.com/a/chat/s/current';
   const inspections=[],starts=[],created=[],stopped=[];
   const run={id:'run',jobId:'job',kind:'documents',provider,phase:'attention',code:'existing-chat',tabId:available?7:null,prompt,outputFormat:'combined-json',baseline:{users:4,answers:4},job:{id:'job',input:{}},...(linked?{url:tab.url}:{}),...(submitted?{sendIntentAt:100,submittedAt:101}:{})};
-  const store=storeFor(run),browser={runtime:{id:'test',sendMessage:async()=>({})},storage:{session:memoryStorage(submitted?{}:{'document-generation-tab:7':'run'})},windows:{update:async()=>({})},tabs:{onUpdated:events,onRemoved:events,sendMessage:async(id,message)=>{stopped.push(message);return {};},query:async()=>available?[tab]:[],create:async options=>{created.push(options);Object.assign(tab,options);return {...tab};},get:async()=>({...tab}),update:async(id,patch)=>{updates.push(patch);Object.assign(tab,patch);return {...tab};}},scripting:{executeScript:async spec=>{
+  const store=storeFor(run),browser={runtime:{id:'test',sendMessage:async()=>({})},storage:{local:memoryStorage({}),session:memoryStorage(submitted?{}:{'document-generation-tab:7':'run'})},windows:{update:async()=>({})},tabs:{onUpdated:events,onRemoved:events,sendMessage:async(id,message)=>{stopped.push(message);return {};},query:async()=>available?[tab]:[],create:async options=>{created.push(options);Object.assign(tab,options);return {...tab};},get:async()=>({...tab}),update:async(id,patch)=>{updates.push(patch);Object.assign(tab,patch);return {...tab};}},scripting:{executeScript:async spec=>{
     if(spec.files)return [{documentId:'doc'}];
     if(spec.func.name==='providerTabState'){
       inspections.push(spec);
@@ -67,8 +96,39 @@ function connection(t,{posted=false,submitted=false,changedState,inspectionGate,
       probes.push(spec.args);const context=vm.createContext({AiAgentChatGPTReply:{answer:value=>({user:posted&&value.outputFormat==='combined-json'&&value.prompt===prompt?{}:null})},args:spec.args});return [{result:vm.runInContext('('+spec.func.toString()+')(...args)',context)}];
     }starts.push(spec);return [{result:false}];
   }}};
-  const service=createGenerationService({browser,store,jobs:{getJob:async()=>run.job}});t.after(()=>service.dispose());return {store,service,updates,probes,inspections,starts,created,stopped};
+  const removed=[];
+  browser.tabs.remove=async id=>removed.push(id);
+  const service=createGenerationService({browser,store,managedTabs,jobs:{getJob:async()=>run.job}});t.after(()=>service.dispose());return {store,service,updates,probes,inspections,starts,created,stopped,removed,browser};
 }
+
+test('managed prompting requires inspector tabs and closes only an idle registered tab',async t=>{
+  const f=connection(t,{managedTabs:true});
+  await assert.rejects(f.service.open('run',true),{code:'managed-tab-unavailable'});
+  assert.equal(f.created.length,0);
+  assert.equal(f.updates.length,0);
+  assert.deepEqual(await f.service.tabCounts('chatgpt'),{opened:0,generating:0,idle:0});
+  await f.service.changeManagedTabs('chatgpt','add',1);
+  assert.deepEqual(await f.service.tabCounts('chatgpt'),{opened:1,generating:0,idle:1});
+  assert.deepEqual(await f.service.tabCounts('deepseek'),{opened:0,generating:0,idle:0});
+  await f.service.changeManagedTabs('chatgpt','remove');
+  assert.deepEqual(f.removed,[7]);
+  assert.deepEqual(await f.service.tabCounts('chatgpt'),{opened:0,generating:0,idle:0});
+});
+
+test('automatic delivery waits before resetting the same registered tab and shares concurrent reset requests', async t => {
+  const f = connection(t, { managedTabs: true, linked: true });
+  await f.browser.storage.session.set({ 'managed-ai-tab:7': 'chatgpt' });
+  const run = f.store.state.runs[0];
+  Object.assign(run, { phase: 'complete', sendIntentAt: 1, downloads: { state: 'complete', tabReset: 'pending' } });
+  const reset = f.service.resetDeliveredTab(run.id);
+  await tick();
+  assert.equal(f.updates.length, 0);
+  assert.equal((await f.service.tabCounts('chatgpt')).idle, 0);
+  await Promise.all([reset, f.service.resetDeliveredTab(run.id)]);
+  assert.deepEqual(f.updates, [{ url: 'https://chatgpt.com/' }]);
+  assert.equal(f.starts.filter(call => call.func?.name === 'clearFreshComposer').length, 1);
+  assert.equal(f.store.state.runs[0].downloads.tabReset, 'finished');
+});
 
 test('Resume clears a stale baseline when switching an unsent run to a fresh chat',async t=>{
   const fixture=connection(t);await fixture.service.open('run',true);
@@ -110,6 +170,106 @@ test('a new ChatGPT tab opens the provider home without inspecting an existing p
 test('DeepSeek keeps its existing conversation-start behavior',async t=>{
   const f=connection(t,{provider:'deepseek'});await f.service.open('run',true);
   assert.ok(f.updates.some(item=>item.url==='https://chat.deepseek.com/'));
+});
+
+test('the AI tab monitor counts open provider tabs and excludes unavailable tabs from idle', async () => {
+  const chatgpt = 'https://chatgpt.com/', deepseek = 'https://chat.deepseek.com/';
+  const tabs = [
+    { id: 1, url: chatgpt, ready: true },
+    { id: 2, url: deepseek, busy: true },
+    { id: 3, url: deepseek + 'a/chat/s/owned', ready: true },
+    { id: 4, url: chatgpt, ready: true },
+    { id: 5, url: chatgpt, ready: false },
+    { id: 6, url: 'about:blank', pendingUrl: chatgpt, status: 'loading' },
+    { id: 7, url: deepseek + 'login' },
+    { id: 8, url: deepseek, ready: true },
+    { id: 9, url: 'https://employer.test/job' },
+    { id: 10, url: chatgpt, ready: true },
+  ];
+  const runs = [
+    { id: 'document-reply', provider: 'deepseek', phase: 'generating', tabId: 3, url: tabs[2].url },
+    { id: 'document-setup', provider: 'chatgpt', phase: 'preparing', tabId: 4 },
+  ];
+  const browser = {
+    tabs: { query: async () => tabs, get: async id => tabs.find(tab => tab.id === id) },
+    storage: { session: memoryStorage({
+      'document-generation-tab:3': 'document-reply',
+      'apply-answer-batch:v1:answers': { provider: 'chatgpt', phase: 'waiting', tabId: 10, createdAt: Date.now() },
+    }) },
+    scripting: { async executeScript({ target, files }) {
+      if (files) return [{ documentId: `doc-${target.tabId}` }];
+      const { url, ready = false, busy = false } = tabs.find(tab => tab.id === target.tabId);
+      return [{ result: { url, ready, busy } }];
+    } },
+  };
+  assert.deepEqual(await readAiTabCounts(browser, runs), { opened: 9, generating: 2, idle: 2 });
+  tabs.find(tab => tab.id === 2).busy = false;
+  tabs.find(tab => tab.id === 2).ready = true;
+  tabs.splice(tabs.findIndex(tab => tab.id === 3), 1);
+  assert.deepEqual(await readAiTabCounts(browser, runs), { opened: 8, generating: 0, idle: 3 });
+});
+
+test('DeepSeek uses distinct tabs for concurrent starts and honors the saved limit on resume', async t => {
+  const home = 'https://chat.deepseek.com/';
+  const tabs = new Map([[7, { id: 7, windowId: 5, url: home, status: 'complete', active: true }]]);
+  const stopped = [], started = [], local = memoryStorage({ [RESUME_PARALLEL_TABS_KEY]: { deepseek: 2 } });
+  const browser = {
+    runtime: { id: 'test', sendMessage: async () => ({}) },
+    storage: { local, session: memoryStorage({}) },
+    windows: { update: async () => ({}) },
+    tabs: {
+      onUpdated: event(), onRemoved: event(),
+      query: async () => structuredClone([...tabs.values()]),
+      get: async id => structuredClone(tabs.get(id)),
+      async create(options) {
+        const tab = { id: 7 + tabs.size, windowId: 5, status: 'complete', ...options };
+        tabs.set(tab.id, tab);
+        return structuredClone(tab);
+      },
+      async update(id, patch) {
+        return structuredClone(Object.assign(tabs.get(id), patch));
+      },
+      async sendMessage(tabId, message) { stopped.push({ tabId, ...message }); },
+    },
+    scripting: {
+      async executeScript({ target: { tabId }, func, files, args }) {
+        if (files) return [{ documentId: `doc-${tabId}` }];
+        if (func.name === 'providerTabState') return [{ result: { ready: true, busy: false, url: tabs.get(tabId).url } }];
+        if (func.name === 'hasPostedGenerationPrompt') return [{ result: false }];
+        started.push({ tabId, runId: args[0] });
+        return [];
+      },
+    },
+  };
+  const store = createGenerationStore({ indexedDB: new IDBFactory() });
+  const jobs = { getJob: async id => ({ id, input: { candidateId: 'candidate', profile: {}, job: { company: id, role: 'Engineer', description: 'Build software.' } } }) };
+  const service = createGenerationService({ browser, store, jobs });
+  t.after(() => service.dispose());
+
+  const [first, second] = await Promise.all(['first', 'second'].map(id => service.start(id, 'deepseek')));
+  assert.notEqual(first.tabId, second.tabId);
+  for (const run of [first, second]) {
+    assert.equal(browser.storage.session.values[`document-generation-tab:${run.tabId}`], run.id);
+    assert.ok(started.some(entry => entry.tabId === run.tabId && entry.runId === run.id));
+  }
+  await assert.rejects(service.attach(first.id, 'actor', { id: 'test', frameId: 0, tab: { id: second.tabId }, documentId: `doc-${second.tabId}`, url: home }), /Unrecognized generation tab/);
+  await assert.rejects(service.start('third', 'deepseek'), /active job limit/);
+
+  await service.stop(first.id);
+  await local.set({ [RESUME_PARALLEL_TABS_KEY]: { deepseek: 1 } });
+  await assert.rejects(service.open(first.id, true), /active job limit/);
+  await local.set({ [RESUME_PARALLEL_TABS_KEY]: { deepseek: 3 } });
+  const resumed = await service.open(first.id, true);
+  assert.equal(resumed.tabId, first.tabId);
+  assert.equal(resumed.phase, 'preparing');
+
+  // Exercise the handoff even when the old runner finishes without an explicit Stop.
+  await store.update(first.id, run => ({ ...run, phase: 'complete' }));
+  stopped.length = 0;
+  const third = await service.start('third', 'deepseek');
+  assert.equal(third.tabId, first.tabId);
+  assert.deepEqual(stopped, [{ tabId: first.tabId, type: 'generation.stop', id: first.id }]);
+  assert.equal(browser.storage.session.values[`document-generation-tab:${second.tabId}`], second.id);
 });
 
 for(const submitted of [false,true])test(`Resume recognizes a posted combined prompt (${submitted?'recorded':'manual'} submission) without navigating away`,async t=>{

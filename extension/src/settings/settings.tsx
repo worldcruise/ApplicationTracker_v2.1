@@ -74,10 +74,10 @@ export function PromptSettings() {
   return <section className="prompt-settings" aria-labelledby="prompt-settings-title">
     <header className="settings-pane-heading"><div><h2 id="prompt-settings-title">Prompt settings</h2></div>
       {state?.candidate && <span className="web-profile-badge">{state.candidate.document.candidate.name}</span>}</header>
-    <GenerationPromptSelection candidate={editor.document} resumePrompt={editing?.text ?? selected.text} />
-    <div className="prompt-views" role="group" aria-label="Prompt types">{[['instruction', 'Instruction'], ['resume', 'Resume'], ['coverLetter', 'Cover letter'], ['autofill', 'Autofill']].map(([id, label]) => <button type="button" key={id} className="button button-secondary" aria-pressed={promptView === id} onClick={() => setPromptView(id)}>{label}</button>)}</div>
+    <div className="prompt-views" role="group" aria-label="Prompt types">{[['instruction', 'Instruction'], ['resume', 'Resume'], ['coverLetter', 'Cover letter'], ['salary', 'Salary'], ['autofill', 'Autofill']].map(([id, label]) => <button type="button" key={id} className="button button-secondary" aria-pressed={promptView === id} onClick={() => setPromptView(id)}>{label}</button>)}</div>
     {(editor.messages.length>0||messages.length>0||resumeFeedback)&&<StatusBar messages={[...editor.messages,...messages,...(resumeFeedback?[resumeFeedback]:[])]} />}
     <div hidden={promptView !== 'coverLetter'}><WritingPromptEditor candidate={editor.document} kind="coverLetter" /></div>
+    <div hidden={promptView !== 'salary'}><WritingPromptEditor candidate={editor.document} kind="salary" /></div>
     <div hidden={promptView !== 'autofill'}><WritingPromptEditor candidate={editor.document} kind="autofill" /></div>
     <div hidden={promptView !== 'instruction'}><WritingPromptEditor candidate={editor.document} kind="instruction" /></div>
 
@@ -87,7 +87,12 @@ export function PromptSettings() {
           {unavailable && <option value={selectedId} disabled>Unavailable template</option>}{(state?.library.templates ?? [DEFAULT_PROMPT]).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select></label><button type="button" className="button button-secondary" disabled={!state || busy || Boolean(editing)} onClick={() => { setEditing({ id: crypto.randomUUID(), title: 'New prompt', text: editableTemplate(selected.text) }); setEditRevision(state.library.revision); setMessage(null); }}>New prompt</button></div>} />
     </div>
-    <div hidden={promptView==='autofill'}><details className="setup-group final-json-settings"><summary>Final JSON structure</summary><WritingPromptEditor kind="finalJson" /></details></div>
+    <div className="prompt-advanced" hidden={promptView==='autofill'}>
+      <details className="setup-group"><summary>Generation options and combined prompt</summary>
+        <GenerationPromptSelection candidate={editor.document} resumePrompt={editing?.text ?? selected.text} />
+      </details>
+      <details className="setup-group final-json-settings"><summary>Final JSON structure</summary><WritingPromptEditor kind="finalJson" /></details>
+    </div>
     <div hidden={promptView !== 'autofill'}><details className="setup-group"><summary>Application instructions and reusable answers</summary>{application ? <><div className="settings-pane-heading"><div><h3>Application instructions</h3><p>Keep reusable instructions and answers with this profile.</p></div><button type="button" className="button button-primary" disabled={editor.busy || busy} onClick={() => void editor.save()}>Save Prompts</button></div>
       <fieldset disabled={editor.busy}>{application.collection('Prompt instructions', ['customPromptInstructions'], [{ key: 'title', label: 'Name' }, { key: 'text', label: 'Instructions', kind: 'multiline' }], { add: 'Add Prompt' })}
       <section className="setup-group"><h3>Reusable answers</h3>{application.collection('Reusable answers', ['customAnswers'], [{ key: 'question', label: 'Question', kind: 'multiline' }, { key: 'answer', label: 'Answer', kind: 'multiline' }], { add: 'Add Answer' })}</section></fieldset>

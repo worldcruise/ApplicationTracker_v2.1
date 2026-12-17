@@ -35,7 +35,7 @@ export function generationInstructions(job,settings,writingPrompts){
   const writing=normalizeWritingPrompts(writingPrompts),selected=newGenerationSettings(settings.selectedModules?null:job,settings);
   const raw=job.input.job||{};
   const values={...job.input.promptValues,job_company:raw.company||'',job_title:raw.role||'',job_url:raw.url||'',job_description:raw.description||''};
-  const tasks=[selected.includeResume?['Task 2 (Resume)',job.input.prompt||'Generate the resume using the saved candidate profile and the supplied job description.']:null,selected.includeCoverLetter?['Task 3 (Cover letter)',writing.coverLetter]:null].filter(Boolean).map(([title,text])=>title+'\n'+substitutePromptPlaceholders(text,values,{emptyMissing:!!job.input.promptValues})).join('\n\n');
+  const tasks=[selected.includeResume?['Task 2 (Resume)',job.input.prompt||'Generate the resume using the saved candidate profile and the supplied job description.']:null,selected.includeCoverLetter?['Task 3 (Cover letter)',writing.coverLetter]:null,['Task 4 (Salary)',writing.salary]].filter(Boolean).map(([title,text])=>title+'\n'+substitutePromptPlaceholders(text,values,{emptyMissing:!!job.input.promptValues})).join('\n\n');
   const quality=selected.includeResume?'Resume revision: Follow every role-specific sentence or bullet count strictly; one sentences array entry is one resume bullet. Use concrete examples of relevant systems, responsibilities, supported outcomes and metrics, and trade-offs or decisions where candidate context supports them. Once the complete result is drafted, revise the resume again for ATS readability and natural human writing: use relevant job terminology in context, clear action-led sentences, varied phrasing, and specific examples rather than generic claims. Recount each role against its requested count after revising; preserve the six-field resume structure and omit bullet symbols from sentence strings.':'';
   const sections={tasks:[tasks,quality].filter(Boolean).join('\n\n'),final_output:finalDocumentContract({...selected,requestId:job.id,structure:writing.finalJson}),job_description:job.input.job?.description||''};
   const instruction=substitutePromptPlaceholders(writing.instruction,{...values,...sections},{emptyMissing:true});
@@ -114,17 +114,17 @@ export function validateGeneration(raw, job, runId, format, settings, { requireJ
   const { includeCoverLetter } = normalizeDocumentSettings(settings);
   if(format==='combined-json'){
     const value=combinedDocumentObject(raw,{repairTrailingBrace});
-    if([1,2,3,4,DOCUMENT_CONTRACT_VERSION].includes(contractVersion))validateFinalDocumentShape(value,{...settings,includeCoverLetter,version:contractVersion});
+    if([1,2,3,4,5,DOCUMENT_CONTRACT_VERSION].includes(contractVersion))validateFinalDocumentShape(value,{...settings,includeCoverLetter,version:contractVersion});
     if(value.requestId!==undefined&&value.requestId!==job.id||value.runId!==undefined&&value.runId!==runId)throw Error('The document belongs to another job or run.');
     const nested=Object.hasOwn(value,'resume');
-    const allowed=nested?['schemaVersion','requestId','runId','job','resume','coverLetter']:['schemaVersion','requestId','runId','job','company','title','summary','skills','experience','education','contact','coverLetter'];
+    const allowed=nested?['schemaVersion','requestId','runId','job','resume','coverLetter','salary']:['schemaVersion','requestId','runId','job','company','title','summary','skills','experience','education','contact','coverLetter','salary'];
     if(Object.keys(value).some(key=>!allowed.includes(key)))throw Error('The document object contains unsupported fields.');
     const details=value.job?validateJobFields(value.job,applicationJobEvidence(job.input),{allowMissingUrl:true,allowUnknownUrl:contractVersion>=2,allowMissingSalary:contractVersion>=2}):null;
     if(details&&contractVersion>=2){if(!details.url)details.url=job.input.job.url||'';if(details.salarySource==='unknown'&&job.input.job.salary){delete details.salaryDetails;Object.assign(details,Object.fromEntries(['salary','salaryDetails','salarySource','salaryBasis','salaryEvidence'].filter(key=>job.input.job[key]!==undefined).map(key=>[key,job.input.job[key]])));}}
     if(includeCoverLetter&&(typeof value.coverLetter!=='string'||!value.coverLetter.trim()||value.coverLetter.length>50000))throw Error('The cover letter must contain text under 50,000 characters.');
     const bare=Object.fromEntries(Object.entries(value).filter(([key])=>!['schemaVersion','requestId','runId','job','coverLetter'].includes(key)));
     const local=settings?.includeResume===false&&contractVersion>=3?null:restoreResumeMetadata(nested?value.resume:bare,job.input.profile);
-    const resume=contractVersion>=3&&settings?.includeResume===false?null:parseResume(JSON.stringify({schemaVersion:value.schemaVersion??1,requestId:job.id,resume:local}),details?{...job,input:{...job.input,job:{...job.input.job,...details}}}:job,{allowEmptySummary:[1,2,4,DOCUMENT_CONTRACT_VERSION].includes(contractVersion)});
+    const resume=contractVersion>=3&&settings?.includeResume===false?null:parseResume(JSON.stringify({schemaVersion:value.schemaVersion??1,requestId:job.id,resume:local}),details?{...job,input:{...job.input,job:{...job.input.job,...details}}}:job,{allowEmptySummary:[1,2,4,5,DOCUMENT_CONTRACT_VERSION].includes(contractVersion)});
     return {resume,coverLetter:includeCoverLetter?value.coverLetter.trim():'',document:structuredClone(value),...(details?{job:details}:{})};
   }
   let objects;
@@ -139,7 +139,7 @@ export function validateGeneration(raw, job, runId, format, settings, { requireJ
   const candidates = (objects || jsonObjects(raw)).filter(value => value.requestId === job.id && value.runId === runId);
   if (candidates.length !== 1) throw new Error('Expected one complete document object matching this job and run.');
   const value = candidates[0];
-  if (Object.keys(value).some(key => !['schemaVersion', 'requestId', 'runId', 'job', 'resume', 'coverLetter'].includes(key))) throw new Error('The document object contains unsupported fields.');
+  if (Object.keys(value).some(key => !['schemaVersion', 'requestId', 'runId', 'job', 'resume', 'coverLetter', 'salary'].includes(key))) throw new Error('The document object contains unsupported fields.');
   if (requireJob && !value.job) throw new Error('The reply must include the cleaned job details and salary.');
   const details = value.job ? validateJobFields(value.job, applicationJobEvidence(job.input), { allowMissingUrl: true }) : null;
   if (includeCoverLetter && (typeof value.coverLetter !== 'string' || !value.coverLetter.trim() || value.coverLetter.length > 50000)) throw new Error('The cover letter must contain text under 50,000 characters.');

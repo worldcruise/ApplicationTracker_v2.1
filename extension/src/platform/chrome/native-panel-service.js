@@ -52,7 +52,7 @@ export function configureNativePanel({browser,dispatch,operations=DASHBOARD_OPER
       return true;
     }
     if(message?.type!=='native-panel:request')return false;
-    handle(message,sender).then(result=>respond({ok:true,result}),error=>respond({ok:false,error:{message:error.message}}));return true;
+    handle(message,sender).then(result=>respond({ok:true,result}),error=>respond({ok:false,error:{message:error.message,code:error.code}}));return true;
   });
   return {launch,handle,context};
 }

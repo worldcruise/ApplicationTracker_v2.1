@@ -10,19 +10,20 @@
   <link rel="stylesheet" href="src/theme.css">
   <link rel="stylesheet" href="src/sidebar.css">
   <link rel="stylesheet" href="src/tracker.css">
+  <link rel="stylesheet" href="../ai-tab-monitor.css">
+  <link rel="stylesheet" href="../export-folder-connection.css">
   <script src="src/build-info.js"></script>
   <script type="module" src="src/workspace.mjs"></script>
 </head>
 <body>
   <h1 class="sr-only">Application Tracker</h1>
-  <dialog id="batch-overlay" aria-labelledby="batch-overlay-title" aria-describedby="batch-overlay-progress batch-overlay-hint"><button id="batch-overlay-stop" type="button" aria-label="Stop starting resume jobs"><span class="batch-overlay-spinner" aria-hidden="true"></span><strong id="batch-overlay-title">Generating resumes</strong><span id="batch-overlay-progress" role="status" aria-live="polite"></span><span id="batch-overlay-company"></span><span id="batch-overlay-hint">Active jobs can finish and the remaining jobs will stay queued.</span><span class="batch-overlay-stop-label">Stop starting jobs</span></button></dialog>
   <aside id="queue-notice" class="queue-notice" hidden aria-label="Queue status">
     <div role="status" aria-live="polite" aria-atomic="true"><strong id="queue-notice-title"></strong><p id="queue-notice-message"></p></div>
     <button id="queue-notice-dismiss" class="icon-button" type="button" aria-label="Dismiss status"><i data-icon="close"></i></button>
   </aside>
   <main id="workspace-content">
     <section id="studio-view" class="workspace-view studio-view" role="region" aria-label="Application tracker">
-      <div class="studio-navigation dock-header"><div class="studio-tabs" role="tablist" aria-label="Application workspace"><button id="apply-tab" type="button" role="tab" aria-selected="true" aria-controls="apply-panel"><i data-icon="external"></i>Apply to jobs</button><button id="results-tab" type="button" role="tab" aria-selected="false" aria-controls="results-panel" tabindex="-1"><i data-icon="queue"></i>Queue<span id="review-count" class="count">0</span></button><button id="job-tab" class="add-job-tab" type="button" role="tab" aria-selected="false" aria-controls="job-panel" tabindex="-1" aria-label="Add a job" title="Add a job manually"><i data-icon="plus"></i></button></div><button id="studio-dock-toggle" class="studio-dock-toggle" type="button" aria-expanded="true" aria-controls="studio-content" aria-label="Collapse job workspace" title="Collapse job workspace"><i data-icon="chevron-up"></i><span class="preview-label sr-only">Saved jobs</span></button></div>
+      <div class="studio-navigation dock-header"><div class="studio-tabs" role="tablist" aria-label="Application workspace"><button id="apply-tab" type="button" role="tab" aria-selected="true" aria-controls="apply-panel"><i data-icon="external"></i>Apply to jobs</button><button id="results-tab" type="button" role="tab" aria-selected="false" aria-controls="results-panel" tabindex="-1"><i data-icon="queue"></i>Queue<span id="review-count" class="count">0</span></button><button id="job-tab" class="add-job-tab" type="button" role="tab" aria-selected="false" aria-controls="job-panel" tabindex="-1" aria-label="Add a job" title="Add a job manually"><i data-icon="plus"></i></button></div></div>
       <button id="capture-current-job" class="capture-current-job" type="button" hidden disabled title="Read this page and save the job"><i data-icon="sparkles"></i><span id="capture-current-job-label">Add This Job in One Click</span></button>
       <div id="job-capture-progress" class="job-capture-progress" aria-label="Captured jobs to review" hidden></div>
       <div id="studio-content" class="studio-content">
@@ -45,7 +46,6 @@
                 <div class="job-extra-fields">
                   <label class="field" for="job-application-url"><span>Application URL</span><input id="job-application-url" class="input" type="url" inputmode="url" spellcheck="false"></label>
                   <label class="field" for="job-salary"><span>Salary / Compensation</span><input id="job-salary" class="input" type="text" maxlength="200"></label>
-                  <label class="field" for="job-employment-type"><span>Employment type</span><input id="job-employment-type" class="input" type="text" maxlength="100"></label>
                 </div>
               </details>
             </div>
@@ -59,6 +59,7 @@
           </details>
         </section>
         <section id="apply-panel" class="apply-panel" role="tabpanel" aria-labelledby="apply-tab">
+          <div id="apply-folder-connection" class="export-folder-connection"></div>
           <div class="apply-context"><span>Application workspace</span><span id="apply-candidate"></span></div>
           <div id="apply-empty" class="empty-state" hidden><span class="empty-icon"><i data-icon="file"></i></span><h3>Use your saved profile</h3><p>Autofill the current application below. Select a queued job to use its tailored documents and AI chat.</p><button id="apply-go-queue" class="button" type="button">Open queue<i data-icon="arrow-right"></i></button></div>
           <div id="apply-setup" class="apply-setup" hidden>
@@ -77,59 +78,30 @@
               </div>
             </div>
           </div>
-          <div id="apply-actions" class="autofill-workspace"></div>
           <p id="apply-feedback" class="field-hint" role="status" aria-live="polite"></p>
         </section>
         <section id="results-panel" role="tabpanel" aria-labelledby="results-tab" hidden>
-          <div class="section-heading queue-heading"><h2 class="sr-only">Application queue</h2><span id="queue-owner">Morgan Taylor</span><span>Saved jobs</span></div>
-          <div class="queue-filters"><label class="queue-search"><i data-icon="search"></i><input id="queue-search" type="search" aria-label="Search queued jobs" placeholder="Find company or role" autocomplete="off"></label><label class="sr-only" for="queue-filter">Queue status</label><select id="queue-filter"><option value="all">All statuses</option><option value="queued">Queued</option><option value="ready">Ready</option><option value="attention">Need action</option></select></div>
+          <div class="ai-tab-inspector">
+            <div class="queue-inspector-heading">
+              <div class="dock-provider-picker"><i data-icon="chat"></i><select id="dock-chat-provider" aria-label="AI chat provider" aria-describedby="dock-provider-status" title="Choose AI chat provider"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option></select><i data-icon="chevron-down"></i><span id="dock-provider-status" class="sr-only" role="status" aria-live="polite"></span></div>
+              <span id="queue-status-summary" role="status">0 total / 0 ready / 0 need review</span>
+            </div>
+            <div class="export-folder-connection"></div>
+            <div id="queue-ai-tabs" data-ai-tab-monitor></div>
+            <div class="queue-filters"><label class="queue-search"><i data-icon="search"></i><input id="queue-search" type="search" aria-label="Search queued jobs" placeholder="Find company or role" autocomplete="off"></label><label class="sr-only" for="queue-filter">Queue status</label><select id="queue-filter"><option value="all">All statuses</option><option value="queued">Queued</option><option value="ready">Ready</option><option value="attention">Need action</option></select></div>
+          </div>
           <p id="queue-no-matches" class="field-hint" role="status" hidden>No matching jobs. Change the search or status filter.</p><ol id="resume-queue" class="resume-queue" aria-label="Application queue"></ol>
 
           <div id="empty-queue" class="empty-state" hidden><span class="empty-icon"><i data-icon="file-pen"></i></span><h3>Your job queue is empty</h3><p>Read a job page or add a job to get started.</p><button id="empty-prepare" class="button" type="button">Review a job<i data-icon="arrow-right"></i></button></div>
         </section>
       </div>
         <footer class="studio-footer">
+          <div id="apply-actions" class="autofill-workspace"></div>
           <div id="job-actions" class="form-actions" hidden><button id="add-request" class="button primary" type="button" title="Save this job"><i data-icon="plus"></i>Add to queue</button><button id="view-queue" class="button" type="button">View queue</button></div>
           <div id="results-actions" class="form-actions" hidden><button id="generate-all-resumes" class="button review-another primary" type="button"><i data-icon="sparkles"></i><span id="batch-button-label">Generate all resumes</span></button><span id="batch-status" class="field-hint" role="status" aria-live="polite"></span></div>
 
           <p id="workspace-status" class="sr-only" role="status" aria-live="polite">Select a request to review.</p>
         </footer>
-      </div>
-    </section>
-    <footer class="dock-status-bar dock-header">
-    <div class="dock-provider-picker"><i data-icon="chat"></i><select id="dock-chat-provider" aria-label="AI chat provider" aria-describedby="dock-provider-status" title="Choose AI chat provider"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option></select><i data-icon="chevron-down"></i><span id="dock-provider-status" class="sr-only" role="status" aria-live="polite"></span></div>
-    <button id="chat-dock-toggle" type="button" aria-label="Expand or collapse AI chat" aria-expanded="false" aria-controls="chat-view"><span id="queue-summary">Queue empty</span><i class="dock-chevron" data-icon="chevron-up"></i></button>
-    <div class="queue-bar"><button id="open-queue" class="icon-button" type="button" aria-label="Open application queue" title="Open application queue"><i data-icon="queue"></i></button></div>
-</footer>
-    <section id="chat-view" class="workspace-view chat-view" role="region" aria-labelledby="chat-dock-toggle" hidden inert aria-hidden="true">
-      <div id="chatgpt-pane" class="provider-pane">
-      <div id="chat-toolbar-shell" class="chat-toolbar-shell" data-open="false" data-pinned="false">
-        <button id="chat-toolbar-reveal" class="chat-toolbar-reveal" type="button" aria-label="Show hidden Chat controls" title="Show Chat controls" aria-controls="chat-toolbar" aria-expanded="false"><span class="chat-toolbar-handle"><i data-icon="chevron-down"></i></span></button>
-        <div id="chat-toolbar" class="chat-toolbar" inert>
-          <nav class="chat-tools chat-tools-left" aria-label="Chat actions">
-            <button id="new-chat" class="icon-button" type="button" title="New chat" aria-label="New chat" disabled><i data-icon="plus"></i></button>
-            <button id="reload" class="icon-button" type="button" title="Reload ChatGPT" aria-label="Reload ChatGPT" disabled><i data-icon="refresh"></i></button>
-          </nav>
-          <form id="native-search-form" class="company-chat-picker native-chat-search" role="search"><i data-icon="search"></i><input id="company-chat-search" type="search" placeholder="Search chats" title="Search chats in ChatGPT" aria-label="Search chats in ChatGPT" autocomplete="off" maxlength="1000"><button id="native-search-submit" type="submit" class="native-search-submit" title="Search chat history" aria-label="Search chat history"><i data-icon="arrow-right"></i></button></form>
-          <output id="native-search-status" class="native-search-status" role="status" hidden></output>
-          <nav class="chat-tools chat-tools-right" aria-label="Chat controls">
-        <div class="chat-history-navigation" role="group" aria-label="ChatGPT conversation history"><button id="chat-history-up" class="icon-button" type="button" title="Newer ChatGPT conversation" aria-label="Newer ChatGPT conversation" disabled><i data-icon="chevron-up"></i></button><button id="chat-history-down" class="icon-button" type="button" title="Older ChatGPT conversation" aria-label="Older ChatGPT conversation" disabled><i data-icon="chevron-down"></i></button></div>
-        <button id="zoom-in" class="icon-button" type="button" title="Increase text size (100%)" aria-label="Increase chat text size" disabled><i data-icon="zoom-in"></i></button>
-        <button id="zoom-out" class="icon-button" type="button" title="Decrease text size (100%)" aria-label="Decrease chat text size" disabled><i data-icon="zoom-out"></i></button>
-        <output id="chat-zoom-status" class="sr-only" role="status" aria-live="polite">Chat text size 100%</output>
-        <button id="open-tab" class="icon-button" type="button" title="Open ChatGPT in a tab" aria-label="Open ChatGPT in a tab"><i data-icon="external"></i></button>
-        <button id="chat-toolbar-pin" class="icon-button" type="button" title="Pin toolbar" aria-label="Pin toolbar" aria-pressed="false" aria-controls="chat-toolbar"><i data-icon="pin"></i></button>
-        <output id="chat-toolbar-pin-status" class="sr-only" role="status" aria-live="polite"></output>
-          </nav>
-        </div>
-      </div>
-      <section id="connection" class="connection" data-state="loading" aria-label="ChatGPT connection"><span class="indicator" aria-hidden="true"></span><p id="status" role="status" aria-live="polite">Opening ChatGPT…</p><div id="recovery" class="recovery" hidden><button id="sign-in" class="button" type="button">Open ChatGPT</button><button id="retry" class="button" type="button">Try again</button></div></section>
-      <iframe id="chatgpt-frame" title="ChatGPT conversation" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
-      </div>
-      <div id="deepseek-pane" class="provider-pane" hidden>
-        <button id="deepseek-open" type="button" hidden>Open / sign in to DeepSeek</button>
-        <div id="deepseek-connection" class="deepseek-connection"><p id="deepseek-status" class="provider-note" role="status" aria-live="polite">Connecting to DeepSeek…</p><button id="deepseek-retry" class="button" type="button" hidden>Reconnect</button></div>
-        <iframe id="deepseek-frame" title="DeepSeek conversation" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
       </div>
     </section>
   </main>
@@ -148,7 +120,6 @@
       <label class="field" for="manual-job-salary"><span>Salary / Compensation</span><input id="manual-job-salary" class="input" type="text" maxlength="200" autocomplete="off" placeholder="USD 90,000–120,000 per year"></label>
       <label class="field" for="manual-job-url"><span>Job URL</span><input id="manual-job-url" class="input" type="url" required inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…"></label>
       <label class="field" for="manual-job-applicationUrl"><span>Application URL</span><input id="manual-job-applicationUrl" class="input" type="url" inputmode="url" spellcheck="false"></label>
-      <label class="field" for="manual-job-employmentType"><span>Employment type</span><input id="manual-job-employmentType" class="input" type="text" maxlength="100"></label>
       <label class="field" for="manual-job-description"><span>Job description</span><textarea id="manual-job-description" class="input" required rows="7" maxlength="100000" placeholder="Paste the job description here…"></textarea></label>
       <p id="manual-job-status" class="documents-status" role="status" aria-live="polite"></p>
       <div class="document-actions"><button class="button" type="button" data-close-dialog>Cancel</button><button id="manual-job-save" class="button primary" type="submit"><i data-icon="plus"></i>Add to queue</button></div>
@@ -170,6 +141,7 @@
   <dialog id="manual-retrieval-dialog" aria-labelledby="manual-retrieval-title">
     <div class="dialog-heading"><div><span class="eyebrow">AI result</span><h2 id="manual-retrieval-title">Manual retrieval</h2><p id="manual-retrieval-context" class="field-hint"></p></div><button class="icon-button" type="button" data-close-dialog aria-label="Close manual retrieval"><i data-icon="close"></i></button></div>
     <form id="manual-retrieval-form" class="dialog-content">
+      <label class="field" for="manual-retrieval-chat-url"><span>AI chat URL</span><input id="manual-retrieval-chat-url" class="input" type="url" required spellcheck="false" placeholder="Paste the AI conversation URL"></label>
       <div class="section-heading"><label for="manual-retrieval-json">Complete JSON result</label><button id="manual-retrieval-import" class="button" type="button"><i data-icon="upload"></i>Import .json</button></div>
       <input id="manual-retrieval-file" type="file" accept=".json,application/json" hidden>
       <p id="manual-retrieval-sections" class="field-hint"></p>
@@ -180,6 +152,6 @@
   </dialog>
   <dialog id="read-page-error-dialog" aria-labelledby="read-page-error-title"><div class="dialog-heading"><h2 id="read-page-error-title">Could not read this page</h2><button class="icon-button" type="button" data-close-dialog aria-label="Close Read page error"><i data-icon="close"></i></button></div><div class="dialog-content"><p id="read-page-error-message" class="settings-description"></p><button class="button" type="button" data-close-dialog>Close</button></div></dialog>
     <dialog id="profile-dialog" aria-labelledby="profile-dialog-title"><div class="dialog-heading"><div><span id="profile-kind" class="eyebrow">Candidate profile</span><h2 id="profile-dialog-title">Candidate profile</h2></div><button class="icon-button" type="button" data-close-dialog aria-label="Close profile"><i data-icon="close"></i></button></div><div class="dialog-content"><p id="profile-filename" class="field-hint"></p><h3 id="profile-name"></h3><p id="profile-role" class="muted"></p><p id="profile-summary" class="profile-summary"></p><div id="profile-skills" class="skill-tags"></div><div class="integration-note"><i data-icon="file-json"></i><div><strong>Candidate JSON</strong><p>Your profile comes from your uploaded resume. Updating or replacing that resume updates this profile. Jobs and documents use the shared Application Tracker queue.</p></div></div><button id="import-profile" class="button" type="button"><i data-icon="upload"></i>Update profile in Settings</button><p id="profile-import-status" class="settings-status" role="status" aria-live="polite"></p></div></dialog>
-  <dialog id="request-dialog" aria-labelledby="request-dialog-title"><div class="dialog-heading"><div><span class="eyebrow">Saved job</span><h2 id="request-dialog-title">Request details</h2></div><div class="request-record-actions" aria-label="Job actions"><button id="request-edit" class="button" type="button"><i data-icon="file-pen"></i>Edit</button><button id="request-mark-applied" class="button" type="button"><i data-icon="check"></i>Mark as applied</button></div><button class="icon-button" type="button" data-close-dialog aria-label="Close request"><i data-icon="close"></i></button></div><div class="dialog-content"><p id="request-application-status" class="documents-status" role="status" aria-live="polite"></p><section class="request-job-section"><div class="section-heading"><h3>Job description</h3><a id="request-job-link" class="button" target="_blank" rel="noopener noreferrer" hidden>Go to apply<i data-icon="external"></i></a></div><div class="manual-job-form"><label class="field"><span>Company</span><input id="request-field-company" class="input" readonly disabled></label><label class="field"><span>Job title</span><input id="request-field-role" class="input" readonly disabled></label><label class="field"><span>Salary</span><input id="request-field-salary" class="input" readonly disabled></label><label class="field"><span>Job URL</span><input id="request-field-url" class="input" readonly disabled></label><label class="field"><span>Job description</span><textarea id="request-job" class="input" rows="7" readonly disabled></textarea></label></div></section><details class="request-section"><summary>Job &amp; candidate details</summary><dl id="request-metadata" class="request-metadata"></dl></details><details class="request-section" open><summary>Prompt &amp; instructions</summary><p id="request-prompt"></p></details><details id="request-retrieval-status" class="request-section" hidden><summary>AI retrieval status</summary><p id="request-retrieval-label" role="status"></p><pre id="request-retrieval-data" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><button id="request-copy-retrieval" class="button" type="button">Copy retrieval status</button></details><details id="request-output-section" class="request-section"><summary>Saved resume JSON</summary><pre id="request-output"></pre></details><div class="integration-note"><i data-icon="link"></i><div><strong>Source conversation</strong><p id="request-source-note"></p></div></div><div class="request-source-actions"><button id="request-open-chat" class="button" type="button" disabled><i data-icon="chat"></i>Open connected chat</button><button id="request-connect-chat" class="button" type="button" disabled><i data-icon="link"></i>Connect current chat</button></div></div></dialog>
+  <dialog id="request-dialog" aria-labelledby="request-dialog-title"><div class="dialog-heading"><h2 id="request-dialog-title">Saved job</h2><div class="request-record-actions" aria-label="Job actions"><button id="request-edit" class="button" type="button"><i data-icon="file-pen"></i>Edit</button><button id="request-mark-applied" class="button" type="button"><i data-icon="check"></i>Mark as applied</button></div><button class="icon-button" type="button" data-close-dialog aria-label="Close request"><i data-icon="close"></i></button></div><div class="dialog-content"><p id="request-application-status" class="documents-status" role="status" aria-live="polite"></p><section class="request-job-section"><div class="section-heading"><h3>Job description</h3><a id="request-job-link" class="button" target="_blank" rel="noopener noreferrer" hidden>Go to apply<i data-icon="external"></i></a></div><div class="manual-job-form"><label class="field"><span>Company</span><input id="request-field-company" class="input" readonly disabled></label><label class="field"><span>Job title</span><input id="request-field-role" class="input" readonly disabled></label><label class="field"><span>Salary</span><input id="request-field-salary" class="input" readonly disabled></label><label class="field"><span>Job URL</span><input id="request-field-url" class="input" readonly disabled></label><label class="field"><span>Job description</span><textarea id="request-job" class="input" rows="7" readonly disabled></textarea></label></div></section><div class="integration-note"><i data-icon="link"></i><div><strong>Source conversation</strong><p id="request-source-note"></p></div></div><div class="request-source-actions"><button id="request-open-chat" class="button" type="button" disabled><i data-icon="chat"></i>Open connected chat</button><button id="request-connect-chat" class="button" type="button" disabled><i data-icon="link"></i>Connect current chat</button></div></div></dialog>
   </body>
 </html>

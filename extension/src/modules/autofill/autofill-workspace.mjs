@@ -1,13 +1,12 @@
 import {createAutofillFormReview} from './autofill-form-review.mjs';
 import {icon} from '../../apps/apply-workspace/icons.mjs';
-import {sameApplicationUrl,applicationIdentity,confirmationRoute} from '../applications/application-identity.mjs';
+import {sameApplicationUrl,applicationIdentity,confirmationRoute,applicationSessionUrls as runUrls,matchesApplicationFollowUp} from '../applications/application-identity.mjs';
 
 const completed=run=>!run||['cancelled','submitted'].includes(run.phase);
 const running=run=>run&&['filling','drafting'].includes(run.phase);
 const profileContextId=(tabId,url)=>`profile:${tabId}:${applicationIdentity(url)?.key||''}`;
 const runContextId=run=>run?.profileOnly?profileContextId(run.tabId,run.listingUrl||run.targetUrl):run?.jobId;
 const employerTab=tab=>Number.isSafeInteger(tab?.id)&&/^https?:\/\//.test(tab.url||'')&&!['chatgpt.com','chat.deepseek.com'].includes(new URL(tab.url).hostname);
-const runUrls=run=>[run?.targetUrl,run?.listingUrl,run?.applicationUrl,...run?.visitedUrls||[]].filter(Boolean);
 function submissionPage(url,known){
   if(!url)return true;
   if(known.some(saved=>sameApplicationUrl(saved,url)))return true;
@@ -27,7 +26,7 @@ export function autofillPresentation(job,run,targetTabId,targetUrl){
   return{prepared,own,fields,filled,label,status,disabled};
 }
 
-export function connectTrackerWorkspace({studio,queue,selectView,selectStudioTab,restoreState=async()=>{},browser=chrome,root=document,events=window}){
+export function connectTrackerWorkspace({studio,queue,selectStudioTab,restoreState=async()=>{},browser=chrome,root=document,events=window}){
   const params=new URL(events.location.href).searchParams,nonce=params.get('nonce'),windowId=Number(params.get('windowId'));
   const q=selector=>root.querySelector(selector),host=q('#apply-actions');
   host.innerHTML=`<section class="tracker-autofill" aria-label="Application autofill">
@@ -37,6 +36,7 @@ export function connectTrackerWorkspace({studio,queue,selectView,selectStudioTab
   const start=q('[data-fill-start]'),label=q('[data-autofill-label]'),draftButton=q('[data-draft-ai]'),draftLabel=q('[data-draft-label]'),formBar=q('[data-form-review]');
   start.prepend(icon('lightning'));draftButton.prepend(icon('sparkles'));
   let run=null,submission=null,profileContext=null,busy=false,disposed=false,refreshWork=null,inspectionWork=null,inspectionSerial=0,inspected=null,errorMessage='',aiError='',aiSending=false,answerBatch=null,checkingAnswers=false;
+  let otherSubmissions = [];
   const batchKey=`tracker-form-answer-batch:v1:${windowId}`;
   try{const saved=JSON.parse(events.sessionStorage.getItem(batchKey)||'null');if(saved?.id&&saved?.context&&Array.isArray(saved.targets))answerBatch=saved;}catch{}
   function rememberBatch(){try{if(answerBatch)events.sessionStorage.setItem(batchKey,JSON.stringify(answerBatch));else events.sessionStorage.removeItem(batchKey);}catch{}}
@@ -48,10 +48,13 @@ export function connectTrackerWorkspace({studio,queue,selectView,selectStudioTab
   async function call(operation,payload={}){const reply=await browser.runtime.sendMessage({type:'ai-apply.autofill',operation,payload:{...payload,windowId}});if(!reply?.ok)throw Error(reply?.error||'Autofill could not connect.');return reply.value;}
   async function tool(action,payload={}){const reply=await browser.runtime.sendMessage({type:'ai-apply.tools',payload:{action,...payload,windowId}});if(!reply?.ok)throw Error(reply?.error||'AI answers could not connect.');return reply.value;}
   function currentState(){
-    const job=currentJob(),state=autofillPresentation(job,run,targetTabId(),profileContext?.input.job.url),platform=submissionFor(job),inspection=inspected?.context===contextKey()?inspected:null;
+    const url = profileContext?.input.job.url, tabId = targetTabId();
+    const job=currentJob(),state=autofillPresentation(job,run,tabId,url),platform=submissionFor(job),inspection=inspected?.context===contextKey()?inspected:null;
+    const activeOnPage = !completed(run) && matchesApplicationFollowUp(run,url,tabId);
+    const related = activeOnPage ? null : otherSubmissions.find(session => matchesApplicationFollowUp(session,url,tabId));
     if(inspection&&(!running(state.own)||!state.fields.length)){state.fields=inspection.fields;state.filled=state.fields.filter(field=>field.filled).length;}
-    state.submitted=state.own?.phase==='submitted'||platform?.phase==='submitted'||!!inspection?.submissionConfirmed;
-    state.submitting=!state.submitted&&(state.own?.phase==='submission-pending'||platform?.phase==='submitting');
+    state.submitted=state.own?.phase==='submitted'||related?.phase==='submitted'||platform?.phase==='submitted'||!!inspection?.submissionConfirmed;
+    state.submitting=!state.submitted&&(state.own?.phase==='submission-pending'||related?.phase==='submission-pending'||platform?.phase==='submitting');
     if(state.submitted){state.status='Application submitted';state.disabled=true;state.fields=[];}
     else if(state.submitting){state.status=platform?.message||state.status;state.disabled=true;state.fields=[];}
     return {job,state};
@@ -74,7 +77,12 @@ export function connectTrackerWorkspace({studio,queue,selectView,selectStudioTab
     const previous=contextKey();submission=state.submission||null;
     const tab=state.tabs?.find(item=>item.active&&employerTab(item))||state.tabs?.find(item=>item.id===profileContext?.tabId&&employerTab(item));
     profileContext=state.candidate&&tab?{id:profileContextId(tab.id,tab.url),profileOnly:true,tabId:tab.id,state:'profile',input:{job:{url:tab.url}}}:null;run=state.run;
+    otherSubmissions = [...state.submittedApplications || [], ...state.pendingSubmissions || []].filter(session =>
+      !session.candidateId || session.candidateId === state.candidate?.id);
     if(previous!==contextKey()){inspectionSerial++;inspected=null;errorMessage='';aiError='';}
+    const platform = submission && ['submitting', 'submitted'].includes(submission.phase)
+      ? { ...submission, listingUrl: submission.metadata?.jobLink, targetUrl: submission.url } : null;
+    studio.updateApplicationSession?.(run, [...otherSubmissions, platform]);
   }
   async function inspect(){
     if(disposed||!currentJob()||!Number.isSafeInteger(targetTabId())||currentState().state.submitted||currentState().state.submitting)return;
@@ -98,10 +106,10 @@ export function connectTrackerWorkspace({studio,queue,selectView,selectStudioTab
     if(disposed)return Promise.resolve();if(refreshWork)return refreshWork;
     refreshWork=(async()=>{try{
       let state=await call('DOCK_APPLY_STATE');if(disposed)return;syncTarget(state);
-      const job=studio.selectedJob(),tab=state.tabs?.find(item=>item.active&&sameApplicationUrl(item.url,job?.input.job.url));
+      const job=studio.selectedJob(),tab=state.tabs?.find(item=>item.active&&[job?.input.job.url,job?.input.job.applicationUrl].some(url=>sameApplicationUrl(item.url,url)));
       const canObserve=!state.run||state.run.jobId!==job?.id&&!['filling','drafting','submission-pending'].includes(state.run.phase)||!completed(state.run)&&state.run.tabId!==tab?.id&&!['filling','drafting','submission-pending'].includes(state.run.phase);
       if(!busy&&!aiSending&&canObserve&&!currentState().state.submitted&&job&&!['cancelled','applied'].includes(job.state)&&tab)state=await call('DOCK_APPLY_TRACK',{jobId:job.id,tabId:tab.id});
-      if(disposed)return;syncTarget(state);studio.updateApplicationSession?.(run);render();
+      if(disposed)return;syncTarget(state);render();
       if(!busy&&!aiSending&&!running(currentState().state.own)&&formBar.open&&!q('#apply-panel')?.hidden)await inspect();
       if(disposed)return;render();await collectAnswers();
     }catch(error){if(!disposed){errorMessage=error.message;render();}}finally{refreshWork=null;}})();return refreshWork;
@@ -114,12 +122,11 @@ export function connectTrackerWorkspace({studio,queue,selectView,selectStudioTab
     await inspect();if(disposed||currentJob()?.id!==job.id)return;render();
     if(currentState().state.submitted||currentState().state.submitting)return;
     const answers=review.edits(),payload=Object.keys(answers).length?{answers}:{};
-    if(!job.profileOnly)void Promise.resolve().then(()=>studio.prepareApplyChat?.()).catch(()=>{});
     const tabs=state.tabs||[],tab=tabs.find(item=>item.id===targetTabId())||tabs.find(item=>item.id===job.tabId)||tabs.find(item=>item.active&&employerTab(item))||tabs.find(item=>item.url===job.input.job.url);
     const result=runContextId(run)===job.id&&!completed(run)&&(!tab||tab.id===run.tabId)
       ?await call('DOCK_APPLY_ACTION',{runId:run.id,action:run.phase==='paused'?'resume':'rescan',...payload})
       :await call('DOCK_APPLY_START',{...job.profileOnly?{profileOnly:true}:{jobId:job.id},...tab?{tabId:tab.id}:{},...!completed(run)?{replaceRunId:run.id}:{},options:{},...payload});
-    if(!disposed){inspected=null;syncTarget(result);studio.updateApplicationSession?.(run);}
+    if(!disposed){inspected=null;syncTarget(result);}
   }
   async function draft(){
     await refreshWork;if(disposed||busy||aiSending||answerBatch)return;
@@ -135,7 +142,7 @@ export function connectTrackerWorkspace({studio,queue,selectView,selectStudioTab
   const expand=()=>{if(formBar.open)void refresh();};formBar.addEventListener('toggle',expand);
   const unsubscribe=queue.subscribe(()=>{render();void refresh();}),selectors=['apply-job-select','apply-previous','apply-next'].map(id=>q('#'+id));
   const selectionChanged=()=>{inspectionSerial++;inspected=null;render();void refresh();};selectors.forEach(node=>node?.addEventListener(node.id==='apply-job-select'?'change':'click',selectionChanged));
-  const message=event=>{if(event.source!==events.parent||event.data?.nonce!==nonce||event.data?.type!=='ai-apply.show')return;void studio.ready.then(async()=>{if(disposed)return;await restoreState();await queue.refresh();if(disposed)return;if(!event.data.restore){selectView('studio');selectStudioTab(event.data.panel==='results'?'results':'apply');}if(event.data.jobId)studio.selectJob(event.data.jobId);await refresh();}).catch(error=>{errorMessage=error.message;render();});};
+  const message=event=>{if(event.source!==events.parent||event.data?.nonce!==nonce||event.data?.type!=='ai-apply.show')return;void studio.ready.then(async()=>{if(disposed)return;await restoreState();await queue.refresh();if(disposed)return;if(!event.data.restore){selectStudioTab(event.data.panel==='results'?'results':'apply');}if(event.data.jobId)studio.selectJob(event.data.jobId);await refresh();}).catch(error=>{errorMessage=error.message;render();});};
   const tabActivated=info=>{if(info.windowId===windowId)void refresh();},tabUpdated=(_id,change,tab)=>{if(tab.windowId===windowId&&(change.url||change.status==='complete'))void refresh();};
   const submissionChanged=(message,sender)=>{if(sender.id===browser.runtime.id&&!sender.tab&&message?.type==='ai-apply.submission-changed'&&message.windowId===windowId)void refresh();};
   events.addEventListener('message',message);browser.runtime.onMessage?.addListener(submissionChanged);browser.tabs?.onActivated?.addListener(tabActivated);browser.tabs?.onUpdated?.addListener(tabUpdated);

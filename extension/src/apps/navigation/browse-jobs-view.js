@@ -19,7 +19,7 @@ function describeSearch(board, value) {
   };
 }
 
-export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
+export function mountBrowseJobs(host, { browser, onDashboard, onApply, onProfileRequired }) {
   const document = host.ownerDocument;
   host.innerHTML = `
     <section id="dock-browse-jobs" aria-labelledby="browse-title">
@@ -76,12 +76,13 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
   const form = find('form'), urlInput = find('#browse-list-url'), title = find('h1');
   const history = find('#browse-history'), historyToggle = find('[data-history-toggle]');
   const preference = find('[data-open-application]'), startButton = find('[data-start]'), stopButton = find('[data-stop]');
+  const captureButton = find('[data-capture]');
   const summary = find('[data-summary]'), stats = find('.browse-stats'), activity = find('[data-activity]');
   const statValues = [...stats.querySelectorAll('[data-count]')];
   const log = find('[data-log]'), toast = find('.browse-toast'), toastText = find('#browse-toast-message');
   const announcement = find('[data-announcement]');
   let board, tabId, running, opening = false, closed = false, revision = 0, toastTimer, tabTimer;
-  let searches = [], selectedUrl = '', expanded = false;
+  let searches = [], selectedUrl = '', expanded = false, profileRequired = false;
   const currentView = current => !closed && revision === current;
 
   function dismissToast() {
@@ -137,10 +138,11 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
 
   function busy() {
     const active = !!running;
-    for (const button of root.querySelectorAll('button[type=submit], [data-search-url], [data-start]')) button.disabled = active || opening;
+    for (const button of root.querySelectorAll('button[type=submit], [data-search-url], [data-start]')) button.disabled = active || opening || profileRequired;
     stopButton.hidden = !active;
     stopButton.disabled = running?.signal.aborted ?? false;
-    preference.disabled = active;
+    preference.disabled = active || profileRequired;
+    historyToggle.disabled = captureButton.disabled = urlInput.disabled = profileRequired;
     urlInput.readOnly = active || opening;
   }
 
@@ -155,13 +157,13 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
   }
 
   function watchActiveTab(id) {
-    if (!board || host.hidden || opening || closed) return;
+    if (!board || host.hidden || opening || closed || profileRequired) return;
     clearTimeout(tabTimer);
     const current = revision;
     tabTimer = setTimeout(async () => {
       try {
         const [tab] = await browser.tabs.query({ active: true });
-        if (currentView(current) && !host.hidden && !opening && tab?.id === id) await rememberTab(tab, current);
+        if (currentView(current) && !host.hidden && !opening && !profileRequired && tab?.id === id) await rememberTab(tab, current);
       } catch (error) { if (currentView(current)) alert(error.message, 'warning'); }
     }, 350);
   }
@@ -185,6 +187,7 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
   }
 
   async function show(next, activate = false) {
+    if (closed || profileRequired) return;
     if (board?.id === next.id && (running || opening)) return;
     if (board?.id !== next.id) {
       running?.abort();
@@ -229,7 +232,7 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
 
   async function request(operation, payload) {
     const reply = await browser.runtime.sendMessage({ version: 1, requestId: crypto.randomUUID(), operation, payload });
-    if (!reply?.ok) throw Error(reply?.error?.message || 'The Application Tracker database could not be reached.');
+    if (!reply?.ok) throw Object.assign(Error(reply?.error?.message || 'The Application Tracker database could not be reached.'), { code: reply?.error?.code });
     return reply.result;
   }
 
@@ -239,16 +242,20 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
   }
 
   async function start() {
-    if (running || opening || board?.id !== 'jobright') return;
+    if (running || opening || profileRequired || board?.id !== 'jobright') return;
     const controller = new AbortController(), signal = controller.signal, openApplication = preference.checked;
     running = controller;
     log.replaceChildren();
     activity.hidden = stats.hidden = true;
     dismissToast();
     summary.hidden = false;
-    summary.textContent = 'Reading Jobright listings…';
+    summary.textContent = 'Checking your profile…';
     busy();
     async function scrape() {
+      const state = await request('DASHBOARD_STATE', {});
+      signal.throwIfAborted();
+      if (!state?.candidate?.id) throw Object.assign(Error('Set up your profile in Settings before processing jobs.'), { code: 'CANDIDATE_REQUIRED' });
+      summary.textContent = 'Reading Jobright listings…';
       let selected;
       for (let attempt = 0; attempt < 12; attempt++) {
         signal.throwIfAborted();
@@ -292,6 +299,10 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
       if (running === controller && !closed) {
         summary.textContent = signal.aborted ? 'Processing stopped' : 'Processing paused';
         if (!signal.aborted) alert(error.message, 'warning', true);
+        if (!signal.aborted && error?.code === 'CANDIDATE_REQUIRED') {
+          profileRequired = true;
+          onProfileRequired?.();
+        }
       }
     } finally {
       if (running === controller) { running = undefined; busy(); }
@@ -299,7 +310,7 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
   }
 
   async function chooseSearch(value, entered = false) {
-    if (running || opening || !board) return;
+    if (running || opening || !board || profileRequired) return;
     const url = boardUrl(board, value.trim());
     if (!url) {
       urlInput.setAttribute('aria-invalid', 'true');
@@ -333,7 +344,7 @@ export function mountBrowseJobs(host, { browser, onDashboard, onApply }) {
     void browser.storage.local.set({ [openPreference]: preference.checked }).catch(error => alert(error.message, 'warning'));
   });
   find('[data-back]').addEventListener('click', onDashboard);
-  find('[data-capture]').addEventListener('click', () => { void onApply().catch(error => alert(error.message, 'warning')); });
+  captureButton.addEventListener('click', () => { if (!profileRequired) void onApply().catch(error => alert(error.message, 'warning')); });
   startButton.addEventListener('click', () => { void start(); });
   stopButton.addEventListener('click', () => {
     if (!running) return;

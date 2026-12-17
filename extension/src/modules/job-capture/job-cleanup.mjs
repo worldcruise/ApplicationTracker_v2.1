@@ -16,14 +16,14 @@ export function applicationJobEvidence(input) {
 }
 
 export function cleanupInput(input, evidence = {}) {
-  if (!input?.candidateId || !input?.job?.description?.trim()) throw new Error('Create your profile in Settings and read the job description first.');
+  if (!input?.candidateId) throw new Error('Create your profile in Settings first.');
   const sourceUrl = webUrl(input.job.url);
   if (!sourceUrl) throw new Error('The source job URL is invalid.');
   const urls = [...new Set([...(evidence.applyUrls || []), ...(isHiringCafe(sourceUrl) ? [] : [sourceUrl])].map(webUrl).filter(Boolean))].slice(0, 20);
   if (!urls.length || isHiringCafe(sourceUrl) && urls.every(isHiringCafe)) throw new Error('The employer Apply link could not be identified. Open Apply directly or enter its destination manually.');
   const copy = structuredClone(input); copy.profile = normalizeProfile(copy.profile);
   copy.job.company = String(copy.job.company || '').slice(0, 180); copy.job.role = String(copy.job.role || '').slice(0, 220);
-  copy.job.description = copy.job.description.slice(0, 100000); copy.job.url = sourceUrl;
+  copy.job.description = String(copy.job.description || '').slice(0, 100000); copy.job.url = sourceUrl;
   copy.job.cleanupEvidence = { applyUrls: urls.filter(url => !isHiringCafe(sourceUrl) || !isHiringCafe(url)),
     context: String(evidence.context || '').slice(0, 25000) };
   return copy;
@@ -32,7 +32,7 @@ export function cleanupInput(input, evidence = {}) {
 export function validateJobFields(fields, input, { allowMissingUrl = false,allowUnknownUrl=false,allowMissingSalary=false } = {}) {
   const salary = fields?.salary;
   if (!exactKeys(fields,['company','title','applyUrl','description','salary']) || !structuredSalary(salary)&&!exactKeys(salary,['value','source','evidence','basis'])) throw new Error('The cleaned job JSON has an unsupported shape.');
-  for (const [key,max] of [['company',180],['title',220],['description',100000]]) if (typeof fields[key] !== 'string' || !fields[key].trim() || fields[key].length > max) throw new Error(`AI cleanup did not provide a valid ${key}.`);
+  for (const [key,max] of [['company',180],['title',220],['description',100000]]) if (typeof fields[key] !== 'string' || fields[key].length > max) throw new Error(`AI cleanup did not provide a valid ${key}.`);
   const url = webUrl(fields.applyUrl);
   const missing = allowMissingUrl && fields.applyUrl === '';
   if (!missing && !url) throw new Error('Use a valid HTTP or HTTPS application URL.');
@@ -43,12 +43,12 @@ export function validateJobFields(fields, input, { allowMissingUrl = false,allow
     return {company:fields.company.trim(),role:fields.title.trim(),url,description:fields.description.trim(),
       salary:display,salaryDetails:structuredClone(salary),salarySource,salaryEvidence:salary.sourceText,
       salaryBasis:salarySource==='estimated'?'AI estimate; not listed by the employer.':'',
-      provenance:{company:{kind:'ai',source:'AI-cleaned listing'},role:{kind:'ai',source:'AI-cleaned listing'}}};
+      provenance:{company:fields.company.trim()?{kind:'ai',source:'AI-cleaned listing'}:{kind:'missing'},role:fields.title.trim()?{kind:'ai',source:'AI-cleaned listing'}:{kind:'missing'}}};
   }
   const unknown=allowMissingSalary&&salary.source==='unknown'&&salary.value===''&&salary.evidence===''&&salary.basis==='';
   if (!unknown&&(typeof salary.value !== 'string' || !salary.value.trim() || salary.value.length > 250 || !/\d/.test(salary.value) || !['listed','estimated'].includes(salary.source) || typeof salary.evidence !== 'string' || salary.evidence.length > 500 || typeof salary.basis !== 'string' || salary.basis.length > 1000)) throw new Error('The salary must contain numeric pay and identify whether it is listed or estimated.');
   return { company:fields.company.trim(),role:fields.title.trim(),url,description:fields.description.trim(),
     salary:salary.value.trim(),salarySource:salary.source,salaryBasis:salary.source === 'estimated' ? salary.basis.trim() : '',
     salaryEvidence:salary.source === 'listed' ? salary.evidence.trim() : '',
-    provenance:{company:{kind:'ai',source:'AI-cleaned listing'},role:{kind:'ai',source:'AI-cleaned listing'}} };
+    provenance:{company:fields.company.trim()?{kind:'ai',source:'AI-cleaned listing'}:{kind:'missing'},role:fields.title.trim()?{kind:'ai',source:'AI-cleaned listing'}:{kind:'missing'}} };
 }

@@ -30,7 +30,16 @@ export function createDocumentDownloads({ browser = chrome, store = createGenera
   const notify = run => { void browser.runtime.sendMessage({ type: 'generation.changed' }).catch(() => {}); void Promise.resolve().then(()=>onChange(run)).catch(() => {}); };
   const read = async id => store.get ? store.get(id) : (await store.read()).runs.find(run => run.id === id);
   async function update(id, edit) {
-    const editRun=run=>{if(!run)return null;const change=edit(run.downloads,run);return change?{...run,downloads:change}:run;};
+    const editRun = run => {
+      if (!run) return null;
+      const change = edit(run.downloads, run);
+      if (!change) return run;
+      if (['complete', 'partial'].includes(change.state) && change.resetAfterDelivery && !change.tabReset &&
+          change.files.some(file => file.kind === 'resume' && file.state === 'complete')) {
+        change.tabReset = 'pending';
+      }
+      return { ...run, downloads: change };
+    };
     const { value } = store.update ? await store.update(id,editRun) : await store.change(state => {
       const index = state.runs.findIndex(run => run.id === id);
       if (index < 0) return null;
@@ -113,6 +122,8 @@ export function createDocumentDownloads({ browser = chrome, store = createGenera
         captureRevision:current.captureRevision||0,
         autoPreview: settings.autoPreview, formats: settings.formats, files: [], errors: [], queued: false,
         autoSave: previous?.autoSave === true || !manual && settings.autoDownload,
+        resetAfterDelivery: !manual && !current.manualResult && Boolean(current.result.resume) && current.documentSettings?.includeResume !== false &&
+          Boolean(current.sendIntentAt) && current.submissionSource !== 'observed' && Number.isInteger(current.tabId),
         ...(sameCapture&&previous?.savedAt ? { savedAt: previous.savedAt } : {}) };
     });
     if (!claimed) return;
@@ -134,6 +145,15 @@ export function createDocumentDownloads({ browser = chrome, store = createGenera
         includeResume:run.documentSettings?.includeResume!==false,
         includeCoverLetter: normalizeDocumentSettings(run.documentSettings).includeCoverLetter } }, { kinds: run.exportKinds });
       await update(id, current => ({ ...current, state: 'downloading', errors: exported.errors }));
+      const queuedJob = exported.files.some(file => file.kind === 'resume' && file.format === 'pdf') && await jobs.getJob?.(run.jobId);
+      const knownFolders = new Map();
+      if ((original.downloads?.captureRevision || 0) === (run.captureRevision || 0)) {
+        for (const { destination } of original.downloads?.files || []) {
+          if (destination?.existingCompanyFolder !== undefined) {
+            knownFolders.set(JSON.stringify([destination.rootName, destination.companyFolder]), destination.existingCompanyFolder);
+          }
+        }
+      }
       for (const artifact of exported.files) {
         const latest=await readDocumentDeliverySettings(browser,settings);
         if(!manual&&!latest.autoDownload){await update(id,current=>{const next={...current,queued:true};next.state=current.files.length||current.errors.length?overall(next):'skipped';return next;});return;}
@@ -142,9 +162,31 @@ export function createDocumentDownloads({ browser = chrome, store = createGenera
           await files.put({ ...artifact, key, runId: id, state: 'downloading' });
           const destination=await writeToDirectory(artifact,run);
           if(destination){
+            const folderKey = JSON.stringify([destination.rootName, destination.companyFolder]);
+            if (!knownFolders.has(folderKey)) knownFolders.set(folderKey, destination.existingCompanyFolder);
+            destination.existingCompanyFolder = knownFolders.get(folderKey);
             await files.put({...artifact,key,runId:id,state:'complete',destination});
             const item={key,kind:artifact.kind,format:artifact.format,filename:destination.filename,state:'complete',destination};
             await update(id,current=>({...current,files:[...current.files,item]}));
+            if (queuedJob && artifact.kind === 'resume' && artifact.format === 'pdf' && knownFolders.get(folderKey)) {
+              const { value: removed } = await jobs.change(state => {
+                const index = state.requests.findIndex(job => job.id === queuedJob.id);
+                const current = state.requests[index];
+                if (!current || current.updatedAt !== queuedJob.updatedAt || current.canonicalRevision !== queuedJob.canonicalRevision ||
+                    current.input.candidateId !== run.job.input.candidateId ||
+                    (current.updatedAt !== run.job.updatedAt && current.documentRunId !== generationResultKey(run))) return false;
+                state.requests.splice(index, 1);
+                return true;
+              });
+              if (removed) {
+                await update(id, current => ({ ...current, duplicateCompany: documentExportCompany(run) }));
+                if (typeof BroadcastChannel === 'function') {
+                  const channel = new BroadcastChannel('ai-agent-resume-queue');
+                  channel.postMessage('changed');
+                  channel.close();
+                }
+              }
+            }
             if((await readDocumentDeliverySettings(browser,settings)).autoPreview)await openDocumentPreview(browser,item);
             continue;
           }
@@ -202,6 +244,7 @@ export function createDocumentDownloads({ browser = chrome, store = createGenera
   async function reconnect() {
     for (const run of store.summaries ? await store.summaries() : (await store.read()).runs) {
       const delivery = run.downloads;
+      if (delivery?.tabReset === 'pending') notify(run);
       if (delivery?.state === 'pending') { await start(run.id); continue; }
       if (!delivery || !['starting', 'downloading'].includes(delivery.state) || pending.has(run.id)) continue;
       for (const file of delivery.files) await inspect(run.id, file);

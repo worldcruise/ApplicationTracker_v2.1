@@ -3,7 +3,7 @@ export const DOCUMENT_SETTINGS_KEY = 'documentSettings';
 export const DOCUMENT_FORMATS = Object.freeze(['pdf', 'docx', 'json']);
 export const RESUME_PARALLEL_TABS_KEY = 'resumeParallelTabs';
 export const RESUME_TAB_OPTIONS = Object.freeze([1, 2, 3, 4, 5]);
-const DEFAULT_RESUME_PARALLEL_TABS = { chatgpt: 3, deepseek: 1 };
+const DEFAULT_RESUME_PARALLEL_TABS = { chatgpt: 3, deepseek: 3 };
 export const DEFAULT_DOCUMENT_SETTINGS = Object.freeze({
   includeCoverLetter: true,
   autoDownload: true,

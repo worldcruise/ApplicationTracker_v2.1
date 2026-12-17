@@ -1,9 +1,8 @@
-// Shared by the sidebar and its isolated ChatGPT frame adapter.
+// Keyboard shortcuts for the application workspace.
 (() => {
   if (globalThis.AiAgentWorkspaceKeys) return;
   const bindings = Object.freeze([
     { key: 'ArrowUp', shortcut: 'Ctrl+Up', action: 'view.studio', label: 'Open application tracker', target: 'results-tab' },
-    { key: 'ArrowDown', shortcut: 'Ctrl+Down', action: 'view.chat', label: 'Open Chat', target: 'chat-dock-toggle' },
     { key: 'ArrowLeft', shortcut: 'Ctrl+Left', action: 'tab.previous', label: 'Previous browser tab', target: 'previous-job' },
     { key: 'ArrowRight', shortcut: 'Ctrl+Right', action: 'tab.next', label: 'Next browser tab', target: 'next-job' },
     { key: 'Enter', shortcut: 'Ctrl+Enter', action: 'queue.add', label: 'Save job to queue', target: 'add-request' }

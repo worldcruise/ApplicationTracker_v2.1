@@ -268,6 +268,7 @@
       "studio/ai-apply-pdf-preview.js",
       "studio/default-export-root.js",
       "studio/document-export-directory.js",
+      "studio/export-folder-connection.js",
       "studio/document-paths.js",
       "studio/document-preview-renderer.js",
       "studio/native-pdf-view.js",
@@ -286,6 +287,7 @@
       "ai-apply/src/studio-pdf.mjs"
     ],
     "modules/document-generation": [
+      "ai-apply/src/ai-tab-monitor.mjs",
       "ai-apply/src/document-contract.mjs",
       "ai-apply/src/document-settings.mjs",
       "ai-apply/src/generation-client.mjs",
@@ -338,30 +340,17 @@
     ],
     "platform/provider-chat": [
       "ai-apply/src/ai-tabs.mjs",
-      "ai-apply/src/chatgpt-frame.js",
       "ai-apply/src/chatgpt-page-dom.js",
       "ai-apply/src/chatgpt-reply.js",
       "ai-apply/src/chatgpt-runner.js",
       "ai-apply/src/chatgpt-submit.js",
-      "ai-apply/src/chat-history.js",
       "ai-apply/src/chat-providers.mjs",
-      "ai-apply/src/chat-toolbar.mjs",
-      "ai-apply/src/deepseek-consent.js",
-      "ai-apply/src/deepseek-frame.js",
-      "ai-apply/src/deepseek-protocol.mjs",
-      "ai-apply/src/deepseek-recovery.mjs",
       "ai-apply/src/deepseek-routes.js",
-      "ai-apply/src/deepseek-session.js",
-      "ai-apply/src/deepseek-toolbar.mjs",
       "ai-apply/src/generation-deepseek.js",
       "ai-apply/src/generation-deepseek-tab.js",
       "ai-apply/src/generation-dom.js",
       "ai-apply/src/generation-reply-format.js",
-      "ai-apply/src/native-chat-search.js",
-      "ai-apply/src/saved-chat.mjs",
-      "ai-apply/src/sidebar.mjs",
-      "ai-apply/src/sidebar-history.js",
-      "ai-apply/src/sidebar-protocol.mjs"
+      "ai-apply/src/saved-chat.mjs"
     ],
     "platform/chrome": [
       "studio/ai-clipboard.js",
@@ -399,7 +388,6 @@
       "ai-apply/src/icons.mjs",
       "ai-apply/src/service-worker.mjs",
       "ai-apply/src/workspace.mjs",
-      "ai-apply/src/workspace-dock.mjs",
       "ai-apply/src/workspace-shortcuts.mjs",
       "ai-apply/src/shortcut-settings.mjs",
       "ai-apply/src/workspace-shortcut-keys.js"

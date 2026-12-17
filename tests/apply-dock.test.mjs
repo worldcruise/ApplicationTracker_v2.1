@@ -70,8 +70,11 @@ test('Dashboard Apply to Job opens the template in place and preserves Dashboard
   await delay(5);
   assert.equal(url.pathname,'/ai-apply/index.html');assert.equal(url.searchParams.get('access'),'dock-access');
   assert.equal(host.querySelector('.rd-main').hidden,true);assert.equal(host.querySelector('#apply-ready-queue-design'),null);assert.equal(app.tabs.length,0);
-  host.querySelector('.dock-ai-apply .dock-workspace-header button').click();assert.equal(host.querySelector('.rd-main').hidden,false);
-  await dock.showApplications('queue');assert.equal(host.querySelectorAll('.dock-ai-apply-frame').length,1);assert.equal(host.querySelector('#at-reference-dock').dataset.dockView,'apply');
+  assert.equal(host.querySelector('.dock-ai-apply .dock-workspace-header'),null);
+  host.querySelector('.rd-brand').click();assert.equal(host.querySelector('.rd-main').hidden,false);
+  await dock.showApplications('queue');
+  assert.equal(host.querySelector('#at-reference-dock').dataset.dockView,'apply');
+  assert.equal(frame.closest('.dock-view-host').hidden,false);
 });
 
 test('Fill all respects selected fields and manual answers while attaching both saved documents',async t=>{

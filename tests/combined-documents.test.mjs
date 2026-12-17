@@ -86,11 +86,16 @@ test('generation retires pending JD prompts and collects only documents through 
   await service.event('run','actor',{kind:'anchor',baseline:{users:0,answers:0},url:tab.url},sender);
   await service.event('run','actor',{kind:'authorize',baseline:{users:0,answers:0},url:tab.url},sender);
   await service.event('run','actor',{kind:'phase',phase:'submitted',url:tab.url},sender);
-  const currentDocument={resume:document.resume,coverLetter:document.coverLetter};
+  const currentDocument={resume:document.resume,coverLetter:document.coverLetter,salary:'$120,000 - $130,000 annually'};
   await service.event('run','actor',{kind:'result',raw:'```json\n'+JSON.stringify(currentDocument)+'\n```',url:tab.url},sender);
   const finished=await store.get('run');
   assert.equal(finished.phase,'complete');assert.deepEqual(finished.result.document,currentDocument);assert.equal(completed.length,1);
-  assert.deepEqual((await jobs.getJob()).input.job,job.input.job);
+  const updated= (await jobs.getJob()).input.job;
+  assert.equal(updated.company,currentDocument.resume.company);
+  assert.equal(updated.role,currentDocument.resume.title);
+  assert.equal(updated.salary,currentDocument.salary);
+  assert.equal(updated.url,job.input.job.url);
+  assert.equal(updated.description,job.input.job.description);
 });
 
 test('the defined structure validates six resume fields, one cover letter, and no added metadata',()=>{
@@ -110,10 +115,10 @@ test('the defined structure validates six resume fields, one cover letter, and n
   assert.throws(()=>validateFinalDocumentShape(document.resume,options),/Final JSON must contain exactly/);
 });
 
-test('Prompt settings default to the requested four-field structure and preserve saved instructions',()=>{
+test('Prompt settings default to a salary recommendation after the cover letter and preserve saved instructions',()=>{
   const defaults=normalizeWritingPrompts(),structure=JSON.parse(defaults.finalJson);
   assert.deepEqual(structure,finalDocumentStructure());
-  assert.deepEqual(Object.keys(structure),['requestId','job','resume','coverLetter']);
+  assert.deepEqual(Object.keys(structure),['requestId','job','resume','coverLetter','salary']);
   assert.equal(structure.requestId,'CURRENT_JOB_ID');assert.equal(structure.resume.summary,'');
   assert.deepEqual(Object.keys(structure.resume),['company','title','summary','skills','experience','education']);
   assert.equal(finalDocumentTemplateIssue(defaults.finalJson),null);
@@ -123,9 +128,9 @@ test('Prompt settings default to the requested four-field structure and preserve
   const writing=normalizeWritingPrompts({jdAnalysis:'MY RULE',coverLetter:'MY LETTER',finalJson:JSON.stringify(custom)});
   assert.equal(writing.jdAnalysis,'MY RULE');assert.equal(writing.coverLetter,'MY LETTER');
   const prompt=generationPrompt(job,'run',{includeCoverLetter:true},writing);
-  assert.equal(prompt.includes('SAVED_ID'),false);assert.ok(prompt.includes(JSON.stringify({resume:custom.resume,coverLetter:custom.coverLetter},null,2)));
+  assert.equal(prompt.includes('SAVED_ID'),false);assert.ok(prompt.includes(JSON.stringify({resume:custom.resume,coverLetter:custom.coverLetter,salary:custom.salary},null,2)));
   assert.equal(custom.requestId,'SAVED_ID');
-  assert.ok(generationPrompt(job,'run',{includeCoverLetter:false},writing).includes(JSON.stringify({resume:custom.resume},null,2)));
+  assert.ok(generationPrompt(job,'run',{includeCoverLetter:false},writing).includes(JSON.stringify({resume:custom.resume,salary:custom.salary},null,2)));
 });
 
 test('final job data accepts listed pay only with source evidence and keeps known values when unknown',()=>{

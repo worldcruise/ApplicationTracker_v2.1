@@ -1,23 +1,21 @@
 import './workspace-shortcut-keys.js';
 
-export function createWorkspaceShortcuts({ selectView, selectJob, root = document, events = window }) {
+export function createWorkspaceShortcuts({ selectQueue, selectJob, root = document, events = window }) {
   const keys = globalThis.AiAgentWorkspaceKeys;
   const q = selector => root.querySelector(selector);
   const held = new Set();
   function available(action) {
     if (!keys.isAction(action) || q('dialog[open]')) return false;
-    return action.startsWith('view.') || !q('#studio-view').hidden || !q('#chat-view').hidden;
+    return true;
   }
   function run(action) {
     if (!available(action)) return false;
-    if (action === 'view.studio' || action === 'view.chat') {
-      const view = action === 'view.studio' ? 'studio' : 'chat';
-      selectView(view);
-      const target = view === 'chat' ? q('#chat-view .provider-pane:not([hidden]) iframe') : q('#results-tab');
-      target?.focus({ preventScroll: true });
+    if (action === 'view.studio') {
+      selectQueue();
+      q('#results-tab').focus({ preventScroll: true });
     } else if (action === 'queue.add') {
       if (!q('#add-request').disabled) {
-        selectView('studio'); selectJob();
+        selectJob();
         q('#add-request').click();
       }
     } else {

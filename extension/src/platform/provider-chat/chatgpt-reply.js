@@ -64,21 +64,21 @@
     const editor = page.composer();
     const root = page.main(editor);
     const {users, answers} = page.transcript(root);
-    const matches = (turn, prompt = run.prompt) => format.matchesUserPrompt(page.userText(turn), {...run, prompt});
+    const latest = run.captureMode === 'latest-json';
+    const matches = turn => format.matchesUserPrompt(page.userText(turn), run);
     const anchor = run.baseline?.lastUserKey && users.find(turn => turnKey(turn) === run.baseline.lastUserKey);
     const afterBaseline = (turn, index) => anchor ? page.follows(anchor.start, turn.start) : index >= (run.baseline?.users || 0);
     const newUsers = users.filter(afterBaseline);
-    let posted = users.findLast((turn, index) => matches(turn) && (run.outputFormat !== 'combined-json' || afterBaseline(turn, index)));
-    if (!posted && run.clickConfirmed && run.outputFormat === 'combined-json' && run.baseline) {
+    let posted = !latest && users.findLast((turn, index) => matches(turn) && (run.outputFormat !== 'combined-json' || afterBaseline(turn, index)));
+    if (!latest && !posted && run.clickConfirmed && run.outputFormat === 'combined-json' && run.baseline) {
       // The runner compared the whole prompt before clicking Send. Accept a
       // collapsed prefix only for the single user turn added after that baseline.
       if (newUsers.length === 1 && matchesPreview(newUsers[0], run)) posted = newUsers[0];
     }
     const finalBlock = ['combined-json', 'json-code-block'].includes(run.outputFormat);
-    const latest = run.outputFormat === 'combined-json' && run.captureMode === 'latest-json';
     let replies = answers;
     let receiptMatched = false;
-    if (!posted && finalBlock && run.clickConfirmed && run.baseline) {
+    if (!latest && !posted && finalBlock && run.clickConfirmed && run.baseline) {
       // Bulk Prompt Runner 0.1.23 can see the new assistant turn before the
       // posted prompt is rendered. Use the verified send and pre-send history
       // in this assigned chat. A fresh chat can render extra user markup with
@@ -95,15 +95,12 @@
       }
     }
     const replyStart = posted?.start || (receiptMatched ? replies[0]?.start : null);
-    const nextUser = replyStart && users.find(turn => page.follows(replyStart, turn.start) &&
-      (!latest || (run.captureBoundaries || []).some(prompt => matches(turn, prompt))));
+    const nextUser = replyStart && users.find(turn => page.follows(replyStart, turn.start));
     const candidates = replies.filter(turn => (!posted || page.follows(posted.start, turn.start)) &&
       (!nextUser || page.follows(turn.start, nextUser.start)));
 
-    // Regular capture takes the latest reply to this prompt. Refetch can look
-    // across the job's follow-ups for the most recent JSON.
     function selectReply() {
-      let fallback = null;
+      if (latest) return answers.length ? rawReply(answers.at(-1), 'json-code-block') : null;
       for (const turn of candidates.toReversed()) {
         const captured = rawReply(turn, run.outputFormat);
         if (!posted && !receiptMatched) {
@@ -111,10 +108,9 @@
               format.completedJSON(captured.raw, run)) return captured;
           continue;
         }
-        if (!latest || captured.codeBlocks || looksLikeJSON(captured.raw)) return captured;
-        fallback ||= captured;
+        return captured;
       }
-      return fallback;
+      return null;
     }
 
     const captured = selectReply();

@@ -29,7 +29,7 @@ test('dock state restores per-window navigation, falls back after browser restar
 
 test('closing and mounting the dock restores Applications while an explicit navigation request takes precedence',async t=>{
  const app=await applyFixture(t),page=new Window({settings:{disableIframePageLoading:true}});t.after(()=>page.happyDOM.abort());const host=page.document.createElement('main');page.document.body.append(host);
- app.browser.runtime.sendMessage=async message=>({ok:true,result:message.operation==='DASHBOARD_STATE'?{candidate:null,candidates:[]}:await app.recordsRequest(message.operation,message.payload)});
+ app.browser.runtime.sendMessage=async message=>({ok:true,result:message.operation==='DASHBOARD_STATE'?{candidate:await app.deps.profiles.bootstrap()}:await app.recordsRequest(message.operation,message.payload)});
  let dock=mountDockDashboard(host,{browser:app.browser,privateStorage:app.storage});t.after(()=>dock.close());await dock.ready;await dock.showApplications();
  host.querySelector('.jr-card-main').click();for(let i=0;i<100&&host.querySelector('#jr-detail').hidden;i++)await new Promise(resolve=>setTimeout(resolve,5));const selected=host.querySelector('#jr-detail-company').textContent;assert.ok(selected);dock.close();await new Promise(resolve=>setTimeout(resolve,10));
  dock=mountDockDashboard(host,{browser:app.browser,privateStorage:app.storage});await dock.ready;assert.equal(dock.root.dataset.dockView,'applications');assert.equal(host.querySelector('#jr-detail-company').textContent,selected);assert.equal(host.querySelector('#jr-detail').hidden,false);dock.close();

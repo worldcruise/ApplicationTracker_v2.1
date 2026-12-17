@@ -2,8 +2,16 @@ import {createQueueDirectoryStore} from './queue-export-folder.js';
 export const DEFAULT_EXPORT_ROOT_KEY='default-export-root:v1';
 export async function saveDefaultExportRoot(handle,storage,store=createQueueDirectoryStore()){
   const root={id:crypto.randomUUID(),candidateId:'default',name:handle.name,preference:handle.name,handle};
+  const value={id:root.id,name:root.name};
+  if(typeof handle.isSameEntry==='function'){
+    const previous=(await storage.get(DEFAULT_EXPORT_ROOT_KEY))[DEFAULT_EXPORT_ROOT_KEY];
+    if(previous?.id&&previous.path&&previous.name===handle.name){
+      const saved=await store.root(previous.id);
+      if(saved?.handle&&await handle.isSameEntry(saved.handle).catch(()=>false))value.path=previous.path;
+    }
+  }
   await store.remember(root);
-  const value={id:root.id,name:root.name};await storage.set({[DEFAULT_EXPORT_ROOT_KEY]:value});return value;
+  await storage.set({[DEFAULT_EXPORT_ROOT_KEY]:value});return value;
 }
 // Display metadata only: browser directory handles do not expose absolute paths.
 export async function saveDefaultExportRootPath(id,path,storage){

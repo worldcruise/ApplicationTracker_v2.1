@@ -24,7 +24,13 @@ test('full display paths persist without changing export handles or folder bindi
   await assert.rejects(saveDefaultExportRootPath(selected.id,'Tom',storage),/full folder path/);
   await assert.rejects(saveDefaultExportRootPath(selected.id,'D:\\Profiles\\Other',storage),/selected folder name/);
   await assert.rejects(saveDefaultExportRootPath('stale-id','D:\\Profiles\\Tom',storage),/selected folder changed/);
-  assert.equal((await saveDefaultExportRootPath(selected.id,'',storage)).path,'');
-  const replacement=await saveDefaultExportRoot({name:'Other',kind:'directory'},storage,store);
+  const pickerStore = {
+    ...store,
+    remember:record=>store.remember({...record, handle:{name:record.name, kind:'directory'}}),
+  };
+  const sameFolder = await saveDefaultExportRoot({name:'Tom',kind:'directory',isSameEntry:async old=>old.name==='Tom'},storage,pickerStore);
+  assert.equal(sameFolder.path,saved.path);
+  const replacement = await saveDefaultExportRoot({name:'Tom',kind:'directory',isSameEntry:async()=>false},storage,pickerStore);
   assert.equal(replacement.path,undefined);
+  assert.equal((await saveDefaultExportRootPath(replacement.id,'',storage)).path,'');
 });

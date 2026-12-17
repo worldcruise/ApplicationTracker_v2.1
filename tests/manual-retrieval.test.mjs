@@ -25,15 +25,15 @@ test('the newest manual result is selected by creation time rather than random r
   assert.equal((await store.read()).runs.at(-1).id,'a-manual');assert.equal((await store.summaries()).at(-1).id,'a-manual');
 });
 
-async function server(t,selectedModules=['job','resume','coverLetter'],options={}){
+async function server(t,selectedModules=['job','resume','coverLetter'],options={},contractVersion=5){
   const app=await dockFixture(t);setQueueBackend((action,payload)=>app.request(action==='read'?'AI_APPLY_READ':'AI_APPLY_COMMIT',payload));t.after(()=>setQueueBackend(undefined));
   const queue=createJobQueue({channel:null}),jobs=createQueueStore();t.after(()=>queue.dispose());await queue.ready;
   const profile=queue.snapshot().profiles[0],id=await queue.add({candidateId:profile.id,profile:profile.data,tailor:true,job:rawJob});
-  const job=await jobs.getJob(id),run={id:'source',jobId:id,phase:'invalid',provider:'chatgpt',raw:'{"resume":',job,inputSnapshot:job.input,documentContractVersion:DOCUMENT_CONTRACT_VERSION,documentSettings:{selectedModules},selectedModules};
+  const job=await jobs.getJob(id),run={id:'source',jobId:id,phase:'invalid',provider:'chatgpt',raw:'{"resume":',job,inputSnapshot:job.input,documentContractVersion:contractVersion,documentSettings:{selectedModules},selectedModules};
   const state={runs:[run]},store={read:async()=>structuredClone(state),get:async id=>structuredClone(state.runs.find(run=>run.id===id)),change:async edit=>({value:edit(state),state:structuredClone(state)}),update:async(id,edit)=>{const index=state.runs.findIndex(run=>run.id===id);state.runs[index]=edit(structuredClone(state.runs[index]));return {value:structuredClone(state.runs[index])};}};
   const events=event(),calls=[],browser={runtime:{sendMessage:async()=>({})},storage:{local:memoryStorage({chatProvider:'deepseek'}),session:memoryStorage({})},tabs:{onUpdated:events,onRemoved:events,sendMessage:async(...args)=>calls.push(args),create:()=>{throw Error('Manual retrieval must not open AI');}}};
   let index=0;const service=createGenerationService({browser,store,jobs,uuid:()=> 'manual-'+(++index),...options});t.after(()=>service.dispose());
-  const payload=(json,request=job)=>({json:typeof json==='string'?json:JSON.stringify(json),runId:'source',expectedUpdatedAt:request.updatedAt,expectedRevision:request.canonicalRevision,selectedModules:['coverLetter']});
+  const payload=(json,request=job)=>({chatUrl:'https://chatgpt.com/c/example',json:typeof json==='string'?json:JSON.stringify(json),runId:'source',expectedUpdatedAt:request.updatedAt,expectedRevision:request.canonicalRevision,selectedModules:['coverLetter']});
   return {queue,jobs,id,job,run,state,store,browser,calls,service,payload};
 }
 
@@ -89,10 +89,11 @@ test('Copy-only Manual retrieval uses the current export formats without opening
   const s=await server(t,['resume'],{onComplete:run=>{finished=delivery.start(run);return finished;}});
   await s.browser.storage.local.set({documentSettings:{autoDownload:true,autoPreview:false,formats:['json']}});
   const result=deliveryFixture(t,s);delivery=result.delivery;
-  await s.service.importResult(s.id,{...s.payload({resume}),runId:undefined,selectedModules:['resume']});
+  const currentOutput={resume,salary:'$120,000 - $130,000 annually'};
+  await s.service.importResult(s.id,{...s.payload(currentOutput),runId:undefined,selectedModules:['resume']});
   await flush();await finished;
   assert.equal(result.downloads.length,1);assert.ok(result.downloads[0].filename.endsWith('.json'));
-  assert.deepEqual(JSON.parse(atob(result.downloads[0].url.split(',')[1])),{resume});
+  assert.deepEqual(JSON.parse(atob(result.downloads[0].url.split(',')[1])),currentOutput);
   assert.equal(result.previews.length,0);
   assert.equal(s.calls.length,0);
 });
@@ -132,28 +133,50 @@ test('manual retrieval rejects stale or cross-job input without overwriting save
 });
 
 test('manual retrieval works after Copy without starting an AI generation',async t=>{
-  const s=await server(t);const saved=await s.service.importResult(s.id,{...s.payload({resume}),runId:undefined,selectedModules:['resume']});
+  const s=await server(t);const saved=await s.service.importResult(s.id,{...s.payload({resume,salary:'$120,000 - $130,000 annually'}),chatUrl:'https://chat.deepseek.com/a/chat/s/example',runId:undefined,selectedModules:['resume']});
   assert.equal(saved.provider,'deepseek');assert.equal(saved.sendIntentAt,null);assert.equal((await s.jobs.getJob(s.id)).resume.summary,resume.summary);
 });
 
-async function popup(t,saveResult){
+test('current manual retrieval saves the salary recommendation after the selected section',async t=>{
+  const s=await server(t,['resume'],{},DOCUMENT_CONTRACT_VERSION);
+  const value={resume,salary:'$120,000 - $130,000 annually'};
+  const saved=await s.service.importResult(s.id,s.payload(value));
+  assert.equal(saved.phase,'complete');
+  assert.deepEqual(s.state.runs.at(-1).result.document,value);
+  assert.equal((await s.jobs.getJob(s.id)).resume.summary,resume.summary);
+});
+
+async function popup(t,saveResult,contractVersion=5){
   const win=new Window(),previous=globalThis.document;t.after(()=>{globalThis.document=previous;win.happyDOM.abort();});
   win.document.body.innerHTML=(await readFile(runtimePath('ai-apply/index.html'),'utf8')).match(/<dialog id="manual-retrieval-dialog"[\s\S]*?<\/dialog>/)[0];globalThis.document=win.document;
   const dialog=win.document.querySelector('dialog');dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new win.Event('close'));};
   const request={id:'job',updatedAt:1,input:{profile:{name:'Candidate',role:'Engineer',summary:'Builds systems.',skills:[],experience:[],education:[]},job:rawJob}};
   let saved=0;const view=createManualRetrieval({getRequest:()=>request,saveResult,openDialog:()=>dialog.open=true,onSaved:()=>saved++});
-  view.open('job',{run:{id:'source',jobId:'job',raw:'{"resume":',inputSnapshot:request.input,selectedModules:['resume'],documentContractVersion:DOCUMENT_CONTRACT_VERSION}});
+  view.open('job',{run:{id:'source',jobId:'job',raw:'{"resume":',inputSnapshot:request.input,selectedModules:['resume'],documentContractVersion:contractVersion}});
   const input=win.document.querySelector('textarea'),button=win.document.querySelector('[type=submit]'),status=win.document.querySelector('[role=status]');
-  return {win,dialog,input,button,status,paste(text){input.value=text;input.dispatchEvent(new win.Event('input'));},submit(){win.document.querySelector('form').dispatchEvent(new win.Event('submit',{cancelable:true}));},get saved(){return saved;}};
+  return {win,dialog,input,button,status,paste(text){input.value=text;input.dispatchEvent(new win.Event('input'));},link(value){const url=win.document.querySelector('#manual-retrieval-chat-url');url.value=value;url.dispatchEvent(new win.Event('input'));},submit(){win.document.querySelector('form').dispatchEvent(new win.Event('submit',{cancelable:true}));},get saved(){return saved;}};
 }
 
 test('the separate manual retrieval popup edits the captured JSON and saves one complete object',async t=>{
   const writes=[],ui=await popup(t,async(id,payload)=>writes.push({id,payload}));assert.equal(ui.win.document.querySelectorAll('textarea').length,1);assert.equal(ui.input.value,'{"resume":');assert.equal(ui.button.disabled,true);
-  ui.paste(JSON.stringify({resume}));assert.equal(ui.button.disabled,false);ui.submit();await flush();
+  ui.paste(JSON.stringify({resume}));assert.equal(ui.button.disabled,true);ui.link('https://chatgpt.com/c/example');assert.equal(ui.button.disabled,false);ui.submit();await flush();
   assert.equal(writes.length,1);assert.deepEqual(JSON.parse(writes[0].payload.json),{resume});assert.deepEqual(writes[0].payload.selectedModules,['resume']);assert.equal(ui.saved,1);assert.equal(ui.dialog.open,false);
 });
 
+test('current manual retrieval requires a salary recommendation in the edited JSON',async t=>{
+  const writes=[],ui=await popup(t,async(id,payload)=>writes.push({id,payload}),DOCUMENT_CONTRACT_VERSION);
+  ui.link('https://chatgpt.com/c/example');
+  ui.paste(JSON.stringify({resume}));
+  assert.equal(ui.button.disabled,true);
+  assert.match(ui.status.textContent,/Salary is missing/);
+  const value={resume,salary:'$120,000 - $130,000 annually'};
+  ui.paste(JSON.stringify(value));
+  assert.equal(ui.button.disabled,false);
+  ui.submit();await flush();
+  assert.deepEqual(JSON.parse(writes[0].payload.json),value);
+});
+
 test('manual retrieval keeps edited JSON visible when saving fails',async t=>{
-  const ui=await popup(t,async()=>{throw Error('This job changed in another view.');});const raw=JSON.stringify({resume});ui.paste(raw);ui.submit();await flush();
+  const ui=await popup(t,async()=>{throw Error('This job changed in another view.');});const raw=JSON.stringify({resume});ui.paste(raw);ui.link('https://chatgpt.com/c/example');ui.submit();await flush();
   assert.equal(ui.input.value,raw);assert.equal(ui.dialog.open,true);assert.match(ui.status.textContent,/changed in another view/);assert.equal(ui.button.disabled,false);
 });

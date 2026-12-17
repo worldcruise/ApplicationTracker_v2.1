@@ -17,7 +17,7 @@ function progress(state) {
   return `${processed} of ${state.total} processed${active ? ` · ${active} in progress` : ''}`;
 }
 
-export function createResumeBatch({ browser = chrome, jobs = createQueueStore(), generations, startDelivery = async () => {} } = {}) {
+export function createResumeBatch({ browser = chrome, jobs = createQueueStore(), generations, managedTabs = false, startDelivery = async () => {}, hasFolderAccess = async () => true } = {}) {
   let work = Promise.resolve();
   let stopping = false;
   const serial = task => { const next = work.catch(() => {}).then(task); work = next; return next; };
@@ -27,6 +27,11 @@ export function createResumeBatch({ browser = chrome, jobs = createQueueStore(),
   async function advance() {
     let state = await read();
     if (!state?.active || stopping) return state;
+    if (!await hasFolderAccess(state.candidateId)) {
+      const runs=await generations.list();
+      for (const run of runs) if (batchActiveJobIds(state).includes(run.jobId) && running(run)) await generations.stop(run.id);
+      return save({...state,active:false,activeJobIds:[],message:'Resume folder access is needed. Grant access in the inspector, then start again.'});
+    }
     if (!state.activeJobIds) {
       const {currentJobId, ...previous} = state;
       state = await save({...previous, activeJobIds: currentJobId ? [currentJobId] : [], tabLimit: 1});
@@ -73,7 +78,7 @@ export function createResumeBatch({ browser = chrome, jobs = createQueueStore(),
         await failed(id, run.error || 'This job needs action.');
       } else {
         const delivery = run.downloads?.state;
-        if (['starting', 'downloading'].includes(delivery)) continue;
+        if (['starting', 'downloading'].includes(delivery) || run.downloads?.tabReset === 'pending') continue;
         if (['failed', 'partial'].includes(delivery)) {
           await failed(id, 'Document delivery needs action.');
           continue;
@@ -97,10 +102,14 @@ export function createResumeBatch({ browser = chrome, jobs = createQueueStore(),
       if (state.activeJobIds.length) return state;
       return save({...state, active: false, message: 'Another AI job is running. Finish it before generating the remaining resumes.'});
     }
-    if (state.activeJobIds.length >= state.tabLimit) return state;
+    if (!managedTabs && state.activeJobIds.length >= state.tabLimit) return state;
 
     const rows = new Map((await jobs.read()).requests.map(job => [job.id, job]));
-    while (!stopping && state.remaining.length && state.activeJobIds.length < state.tabLimit) {
+    while (!stopping && state.remaining.length && (managedTabs || state.activeJobIds.length < state.tabLimit)) {
+      if (managedTabs && !(await generations.tabCounts(state.provider)).idle) {
+        const message = state.activeJobIds.length ? progress(state) : 'Waiting for an idle registered AI tab. Use + in the inspector to open one.';
+        return state.message === message ? state : save({ ...state, message });
+      }
       const [id, ...remaining] = state.remaining;
       if (!queued(rows.get(id), state.candidateId) || byJob.has(id)) {
         await update({remaining, skipped: state.skipped + 1});
@@ -116,6 +125,9 @@ export function createResumeBatch({ browser = chrome, jobs = createQueueStore(),
         const run = await generations.start(id, state.provider, {tabLimit: state.tabLimit});
         if (run && !running(run)) void serial(advance).catch(() => {});
       } catch (error) {
+        if (error.code === 'managed-tab-unavailable') {
+          return save({ ...state, remaining: [id, ...remaining], activeJobIds: release(id), message: 'Waiting for an idle registered AI tab.' });
+        }
         const run = (await generations.list()).findLast(run => documentRun(run) && run.jobId === id);
         await failed(id, error.message || 'Could not start this job.', run);
       }
@@ -131,9 +143,11 @@ export function createResumeBatch({ browser = chrome, jobs = createQueueStore(),
     tick: () => serial(advance),
     start: (candidateId, provider) => serial(async () => {
       if ((await read())?.active) throw new Error('Resume generation is already running.');
+      if (!await hasFolderAccess(candidateId)) throw new Error('Resume folder access is needed. Grant access in the inspector, then start again.');
       const runs = await generations.list();
       if (runs.some(running)) throw new Error('Finish the current AI jobs before generating all resumes.');
       const selectedProvider = provider === 'deepseek' ? 'deepseek' : 'chatgpt';
+      if (managedTabs && !(await generations.tabCounts(selectedProvider)).opened) throw Error('Open an AI tab with + in the inspector before starting a batch.');
       const [rows, limits, documentSettings] = await Promise.all([jobs.read(), readResumeParallelTabs(browser), readDocumentSettings(browser)]);
       const generated = new Set(runs.filter(documentRun).map(run => run.jobId));
       const eligible = rows.requests.filter(job => queued(job, candidateId) && !generated.has(job.id));
@@ -149,7 +163,7 @@ export function createResumeBatch({ browser = chrome, jobs = createQueueStore(),
       return serial(async () => {
         try {
           const state = await read();
-          return state && await save({...state, active: false, message: 'Stopped starting jobs. Active jobs can finish. Remaining jobs stay queued.'});
+          return state && await save({...state, active: false, message: ''});
         } finally { stopping = false; }
       });
     },

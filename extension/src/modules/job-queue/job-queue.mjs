@@ -11,13 +11,31 @@ import { cleanJobUrl } from '../job-capture/job-extraction-core.mjs';
 import {generationResultKey} from '../document-generation/generation-selection.mjs';
 import {isJobReady} from './job-readiness.mjs';
 
+export function jobCardFields(result) {
+  const {job, resume, document} = result;
+  const fields = {};
+  if (!job && !document?.salary) return fields;
+  const company = (job?.company || resume?.company)?.trim();
+  const role = (job?.role || resume?.title)?.trim();
+  if (company) fields.company = company;
+  if (role) fields.role = role;
+  if (job?.salary) {
+    for (const key of ['salary', 'salaryDetails', 'salarySource', 'salaryEvidence', 'salaryBasis']) {
+      fields[key] = job[key];
+    }
+  } else if (document?.salary) {
+    Object.assign(fields, {salary: document.salary, salaryDetails: undefined, salarySource: 'estimated', salaryEvidence: '', salaryBasis: ''});
+  }
+  return fields;
+}
+
 export function applyGeneratedJobMetadata(draft, run, details, timestamp) {
   const index = draft.requests.findIndex(job => job.id === run.jobId), current = draft.requests[index];
   if (!current || current.state === 'cancelled' || current.input.candidateId !== run.job.input.candidateId) throw new Error('This job is no longer available for the AI result.');
   const resultKey=generationResultKey(run);
   if (current.jobDetailsRunId === resultKey) { draft.requests[index]={...current,needsAction:false}; return { ...current,needsAction:false, updatedAt: current.jobDetailsUpdatedAt }; }
   if (current.updatedAt !== run.job.updatedAt) throw new Error('This job changed while AI was working. Its newer details and documents were preserved.');
-  const stale = !!current.resume && ['company', 'role', 'description'].some(key => current.input.job[key] !== details[key]);
+  const stale = !!current.resume && ['company', 'role', 'description'].some(key => Object.hasOwn(details,key) && current.input.job[key] !== details[key]);
   return draft.requests[index] = { ...current, input: { ...current.input, job: { ...current.input.job, ...details } },
     ...(stale ? { documentsStale: true, state: 'attention' } : {}),
     ...(savedChatUrl(run.url) ? { manualChatUrl: savedChatUrl(run.url) } : {}),
@@ -54,7 +72,8 @@ export function createJobQueue({ store = createQueueStore(),
     await ready;
     const copy = structuredClone(input); copy.profile = normalizeProfile(copy.profile);
     if (!copy.candidateId || !copy.job || typeof copy.job.company !== 'string' || typeof copy.job.role !== 'string' ||
-      typeof copy.job.description !== 'string' || copy.tailor && !copy.job.description.trim()) throw new Error('Create your profile in Settings and provide the job description.');
+      typeof copy.job.description !== 'string') throw new Error('Create your profile in Settings.');
+    if (copy.tailor && (!cleanJobUrl(copy.job.applicationUrl || copy.job.url) || !copy.job.applicationUrl && (canonicalJobrightPostingUrl(copy.job.url) || isHiringCafe(copy.job.url)))) throw new Error('Provide the application URL.');
     copy.job.provenance = metadataProvenance(copy.job);
     if (JSON.stringify(copy).length > 300000) throw new Error('This job is too large. Shorten the job description.');
     const id = uuid();
@@ -78,7 +97,7 @@ export function createJobQueue({ store = createQueueStore(),
       if (!current || current.state === 'cancelled') throw new Error('This pending capture is no longer available.');
       if (runId && current.captureRunId === runId && !current.capturePending) return current;
       if (!current.capturePending || current.input.candidateId !== input.candidateId || expectedUpdatedAt != null && current.updatedAt !== expectedUpdatedAt) throw new Error('The pending capture changed. Review its details before saving.');
-      if (!input.job.company?.trim() || !input.job.role?.trim() || !input.job.description?.trim()) throw new Error('Provide the employer, advertised title and job description.');
+      if (!cleanJobUrl(input.job.applicationUrl || input.job.url)) throw new Error('Provide the application URL.');
       if (!cleanJobUrl(input.job.url) || isHiringCafe(input.job.url)) throw new Error('Provide the employer or ATS Apply URL, not a HiringCafe page.');
       const other = draft.requests.filter(job=>job.id !== id && !job.capturePending);
       const duplicate = findExistingJob(input,other);
@@ -101,7 +120,7 @@ export function createJobQueue({ store = createQueueStore(),
       if(!current||current.state==='cancelled'||current.input.candidateId!==input.candidateId) throw new Error('This job is no longer available.');
       if(current.updatedAt!==expectedUpdatedAt) throw new Error('This job changed. Reopen its details before editing.');
       const job=structuredClone(input.job);
-      if(!job.company?.trim()||!job.role?.trim()||!job.description?.trim()) throw new Error('Provide the company, job title and job description.');
+      if(!cleanJobUrl(job.applicationUrl || job.url)) throw new Error('Provide the application URL.');
       if(job.url&&(!cleanJobUrl(job.url)||isHiringCafe(job.url))) throw new Error('Use the employer or ATS Apply URL.');
       if(JSON.stringify(input).length>300000) throw new Error('This job is too large. Shorten its description.');
       const duplicate=checkExisting&&findExistingJob(input,draft.requests.filter(item=>item.id!==id));
@@ -140,12 +159,13 @@ export function createJobQueue({ store = createQueueStore(),
       const current=draft.requests.find(job=>job.id===id&&job.state!=='cancelled');
       if(!current)throw Error('This job is no longer in the queue.');
       if(current.updatedAt!==expectedUpdatedAt||expectedRevision!==undefined&&current.canonicalRevision!==expectedRevision)throw Error('This job changed in another view. Reopen Manual retrieval before saving.');
-      const changed=result.job&&['company','role','description'].some(key=>current.input.job[key]!==result.job[key]);
+      const fields=jobCardFields(result);
+      const changed=['company','role'].some(key=>Object.hasOwn(fields,key)&&current.input.job[key]!==fields[key]);
       const stale=settings.includeResume?false:!!current.documentsStale||!!(changed&&current.resume);
       const resume=settings.includeResume?result.resume:current.resume;
       const savedAt=now();
       return replace(draft,id,{
-        ...(result.job?{input:{...current.input,job:{...current.input.job,...result.job}},jobDetailsRunId:generationId,jobDetailsUpdatedAt:savedAt}:{}),
+        ...(Object.keys(fields).length?{input:{...current.input,job:{...current.input.job,...fields}},jobDetailsRunId:generationId,jobDetailsUpdatedAt:savedAt}:{}),
         ...(settings.includeResume?{resume:result.resume}:{}),
         ...(settings.includeCoverLetter?{coverLetter:result.coverLetter,coverLetterEnabled:true}:{}),
         ...(savedChatUrl(sourceUrl)?{manualChatUrl:savedChatUrl(sourceUrl)}:{}),

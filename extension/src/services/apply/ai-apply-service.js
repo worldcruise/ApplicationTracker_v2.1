@@ -24,7 +24,9 @@ export function configureAIApply({browser,records,dispatch,launch,readResumeProm
     Promise.resolve().then(()=>dispatch('DOCK_APPLY_EVENT',{windowId:sender.tab.windowId,event:message.event},sender)).then(value=>respond({ok:true,value}),error=>respond({ok:false,error:error.message,code:error.code}));return true;
   });
   browser.tabs.onUpdated?.addListener((tabId,change,tab)=>{
-    if(change.status==='complete'&&/^https?:\/\//.test(tab.url||''))void dispatch('DOCK_APPLY_EVENT',{windowId:tab.windowId,event:{kind:'ready',url:tab.url}},{id:browser.runtime.id,url:tab.url,frameId:0,tab:{...tab,id:tabId}}).catch(()=>{});
+    if (!/^https?:\/\//.test(tab.url || '')) return;
+    const kind = change.status === 'complete' ? 'ready' : change.url && tab.status === 'complete' ? 'navigation' : null;
+    if (kind) void dispatch('DOCK_APPLY_EVENT',{windowId:tab.windowId,event:{kind,url:tab.url}},{id:browser.runtime.id,url:tab.url,frameId:0,tab:{...tab,id:tabId}}).catch(()=>{});
   });
   browser.runtime.onMessage.addListener((message,sender,respond)=>{
     if(!['ai-apply.store','ai-apply.autofill','ai-apply.pdf'].includes(message?.type)||!isUI(sender))return false;

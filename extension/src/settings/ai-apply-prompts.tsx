@@ -27,8 +27,8 @@ function documentStructureIssue(source:string){
   catch(error){return error instanceof SyntaxError?'Enter valid JSON for the final structure.':error.message;}
 }
 
-export function WritingPromptEditor({kind,candidate}:{kind:'instruction'|'coverLetter'|'autofill'|'finalJson';candidate?:any}){
-  const title={instruction:'Instruction',coverLetter:'Cover letter',autofill:'Autofill',finalJson:'Final JSON structure'}[kind];
+export function WritingPromptEditor({kind,candidate}:{kind:'instruction'|'coverLetter'|'salary'|'autofill'|'finalJson';candidate?:any}){
+  const title={instruction:'Instruction',coverLetter:'Cover letter',salary:'Salary',autofill:'Autofill',finalJson:'Final JSON structure'}[kind];
   const structure=kind==='finalJson';
   const preset=structure?documentStructureForEditing(DEFAULT_WRITING_PROMPTS.finalJson):DEFAULT_WRITING_PROMPTS[kind];
   const [text,setText]=useState(preset),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[dirty,setDirty]=useState(false);

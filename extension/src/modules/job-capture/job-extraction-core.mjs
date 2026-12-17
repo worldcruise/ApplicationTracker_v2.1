@@ -1,5 +1,5 @@
 import { cleanApplicationUrl, cleanJobUrl } from './job-url.js';
-import { capturedJobDetails, employmentTypeLabel, jobDetailsFromDescription, publishedSalary } from './job-posting-details.mjs';
+import { capturedJobDetails, jobDetailsFromDescription, publishedSalary } from './job-posting-details.mjs';
 
 export { cleanJobUrl } from './job-url.js';
 
@@ -132,14 +132,12 @@ function documentJob(evidence) {
   const certainty = fromJobPosting ? 100 : state ? 92 : semantic ? 85 : 55;
   const fromDescription = jobDetailsFromDescription(description);
   const salary = publishedSalary(primary?.salary) || publishedSalary(secondary?.salary) || publishedSalary(evidence.salary) || fromDescription.salary;
-  const employmentType = employmentTypeLabel(primary?.employmentType) || employmentTypeLabel(secondary?.employmentType) ||
-    employmentTypeLabel(evidence.employmentType) || fromDescription.employmentType;
   const applyLinks = [...new Set((evidence.applicationUrls || []).map(url=>cleanApplicationUrl(url,evidence.url)).filter(Boolean))];
   const originals = [...new Set((evidence.originalPostingUrls || []).map(url=>cleanApplicationUrl(url,evidence.url)).filter(Boolean))];
   const applicationUrl = (originals.length===1 ? originals[0] : '') ||
     cleanApplicationUrl(primary?.applicationUrl,evidence.url) || cleanApplicationUrl(secondary?.applicationUrl,evidence.url) ||
     (applyLinks.length===1 ? applyLinks[0] : '');
-  const details = capturedJobDetails({ applicationUrl, employmentType });
+  const details = capturedJobDetails({ applicationUrl });
   const provenance = { company: !company ? { kind: 'missing' } : { kind: !domCompany(evidence.company) && companyText(primary?.company) ? 'structured' : 'page',
     source: !domCompany(evidence.company) && companyText(primary?.company) ? structuredSource : 'Page metadata or DOM' },
     role: !role ? { kind: 'missing' } : { kind: roleKind, source: roleKind === 'structured' ? structuredSource : 'Page metadata or DOM' } };

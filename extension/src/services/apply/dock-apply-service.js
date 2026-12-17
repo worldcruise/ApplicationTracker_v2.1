@@ -3,7 +3,7 @@ import { profileName } from '../../modules/candidate-profile/profile-model.js';
 import {readSavedQueueFile} from '../../modules/document-delivery/saved-queue-file.js';
 import {allowsAutomaticCoverLetter,savedCoverLetter} from '../../modules/autofill/saved-cover-letter.js';
 import {createSingleProfileService} from '../profile/single-profile-service.js';
-import {sameApplicationUrl,isApplicationTransition,applicationUrl,applicationIdentity,confirmationRoute} from '../../modules/applications/application-identity.mjs';
+import {sameApplicationUrl,isApplicationTransition,applicationUrl,applicationIdentity,confirmationRoute,applicationSessionDetails,matchesApplicationFollowUp} from '../../modules/applications/application-identity.mjs';
 import {validateWorkdaySubmission} from '../../modules/submission-tracking/workday-submission.js';
 import {AUTOFILL_DEFAULTS,autofillPreferences,AUTOFILL_SETTINGS_KEY} from '../../modules/autofill/autofill-settings.js';
 import {applicationPDFFilename} from '../../modules/document-delivery/document-paths.js';
@@ -11,7 +11,9 @@ import {createSpeedySubmissionService} from './speedy-submission-service.js';
 
 export const DOCK_APPLY_OPERATIONS=['DOCK_APPLY_STATE','DOCK_APPLY_PROFILE','DOCK_APPLY_INSPECT','DOCK_APPLY_START','DOCK_APPLY_TRACK','DOCK_APPLY_EVENT','DOCK_APPLY_ACTION'];
 const runKeyPrefix = 'dock-apply-run:v1:';
+const submittedKeyPrefix = 'dock-apply-submitted:v1:';
 const active=run=>run&&!['cancelled','submitted'].includes(run.phase);
+const isPageUpdate = event => ['ready', 'state', 'navigation'].includes(event.kind);
 const normalized=value=>String(value||'').replace(/\s+/g,' ').trim().toLowerCase();
 const defaults=AUTOFILL_DEFAULTS;
 const fieldKey=(frame,field)=>`${frame.documentId||frame.frameId}:${field.id}`;
@@ -41,6 +43,8 @@ export function configureDockApplyLifecycle({ browser, storage, closeWindow }) {
       }
     }
     if (Object.keys(updates).length) await storage.set(updates);
+    const submitted = Object.keys(saved).filter(key => key.startsWith(submittedKeyPrefix));
+    if (submitted.length) await storage.remove(submitted);
   }
 }
 
@@ -52,8 +56,10 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
     onRecorded:async(state,sender)=>{const run=await load(state.windowId),waiting=[...pendingRuns.values()].find(run=>run.tabId===sender.tab.id&&run.windowId===state.windowId);const selected=waiting||run;if(selected?.tabId===sender.tab.id&&[selected.listingUrl,selected.applicationUrl,...selected.visitedUrls||[]].some(url=>sameApplicationUrl(url,state.metadata.jobLink)||sameApplicationUrl(url,state.url))){selected.applicationId||=state.applicationId;selected.phase='submitted';selected.step='review';selected.message=state.message;selected.epoch=(selected.epoch||0)+1;await save(selected);}}
   });
   const pendingKey=windowId=>`dock-apply-pending:v1:${windowId}`;
-  function savePending(windowId){
-    const task=(pendingWrites.get(windowId)||Promise.resolve()).then(()=>storage.set({[pendingKey(windowId)]:[...pendingRuns.values()].filter(run=>run.windowId===windowId)}));
+  const submittedKey=windowId=>`${submittedKeyPrefix}${windowId}`;
+  const submittedApplications=async windowId=>(await storage.get(submittedKey(windowId)))[submittedKey(windowId)]||[];
+  function savePending(windowId, updates = {}){
+    const task=(pendingWrites.get(windowId)||Promise.resolve()).then(()=>storage.set({...updates,[pendingKey(windowId)]:[...pendingRuns.values()].filter(run=>run.windowId===windowId)}));
     pendingWrites.set(windowId,task.catch(()=>{}));return task;
   }
   const fail=(code,message)=>{throw Object.assign(Error(message),{code});};
@@ -72,8 +78,17 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
   }
   async function save(run) {
     run.updatedAt=new Date().toISOString();
-    if(pendingRuns.has(run.id)){if(run.phase!=='submission-pending')pendingRuns.delete(run.id);await savePending(run.windowId);}
-    else if(runs.get(run.windowId)?.id===run.id)await storage.set({[`${runKeyPrefix}${run.windowId}`]:run});
+    const updates = {};
+    if (run.phase === 'submitted') {
+      const history = await submittedApplications(run.windowId);
+      updates[submittedKey(run.windowId)] = [...history.filter(session => session.tabId !== run.tabId), applicationSessionDetails(run)].slice(-100);
+    }
+    if(pendingRuns.has(run.id)){if(run.phase!=='submission-pending')pendingRuns.delete(run.id);await savePending(run.windowId,updates);}
+    else {
+      if(runs.get(run.windowId)?.id===run.id)updates[`${runKeyPrefix}${run.windowId}`]=run;
+      if(Object.keys(updates).length)await storage.set(updates);
+    }
+    if(run.phase==='submitted')void browser.runtime.sendMessage({type:'ai-apply.submission-changed',windowId:run.windowId}).catch(()=>{});
   }
   const current=(run,epoch=run.epoch)=>(runs.get(run.windowId)?.id===run.id||pendingRuns.has(run.id))&&active(run)&&!['paused','error'].includes(run.phase)&&run.epoch===epoch;
   async function queueState(sender) {return records.handle('DOCK_RECORDS_STATE',{},sender);}
@@ -93,12 +108,12 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
   function publicRun(run) {
     if(!run)return null;
     const {id,jobId,candidateId,candidateRevision,company,role,resumeVersion,phase,step,message,windowId,tabId,targetUrl,fields,questions,drafts,options,applicationId,updatedAt,listingUrl,applicationUrl,visitedUrls,pageRevision,trackingOnly,pendingSubmission,warnings,profileOnly}=run;
-    return {id,jobId,candidateId,candidateName:profileName(run.profile),candidateRevision,company,role,resumeVersion,phase,step,message,windowId,tabId,targetUrl,fields,questions,drafts,options,applicationId,updatedAt,listingUrl,applicationUrl,visitedUrls,pageRevision,trackingOnly,warnings,profileOnly,submissionStartedAt:pendingSubmission?.at,submissionConfirmed:pendingSubmission?.status==='confirmed',hasNextPage:run.frames?.some(frame=>frame.nextAvailable),canSubmit:run.frames?.filter(frame=>frame.submitAvailable).length===1};
+    return {id,jobId,candidateId,candidateName:profileName(run.profile),candidateRevision,company,role,resumeVersion,phase,step,message,windowId,tabId,targetUrl,fields,questions,drafts,options,applicationId,updatedAt,listingUrl,applicationUrl,visitedUrls,navigationIntent:run.navigationIntent,pageRevision,trackingOnly,warnings,profileOnly,submissionStartedAt:pendingSubmission?.at,submissionConfirmed:pendingSubmission?.status==='confirmed',hasNextPage:run.frames?.some(frame=>frame.nextAvailable),canSubmit:run.frames?.filter(frame=>frame.submitAvailable).length===1};
   }
   async function state(windowId,sender) {
-    const [data,candidates,run,tabs,saved]=await Promise.all([queueState(sender),profiles.list(),load(windowId),browser.tabs.query({windowId}),browser.storage.local.get(AUTOFILL_SETTINGS_KEY)]);
+    const [data,candidates,run,tabs,saved,submitted]=await Promise.all([queueState(sender),profiles.list(),load(windowId),browser.tabs.query({windowId}),browser.storage.local.get(AUTOFILL_SETTINGS_KEY),submittedApplications(windowId)]);
     return {candidate:data.candidate,candidates,jobs:data.jobs.filter(job=>job.status==='Ready'&&job.resume?.snapshot&&job.resume.inputRevision===job.inputRevision),run:publicRun(run),pendingSubmissions:[...pendingRuns.values()].filter(run=>run.windowId===windowId).map(publicRun),
-      tabs:tabs.filter(tab=>Number.isSafeInteger(tab.id)&&safeJobUrl(tab.url)).map(tab=>({id:tab.id,title:tab.title||tab.url,url:tab.url,active:!!tab.active})),submission:await submissions.current(windowId,tabs),defaults:autofillPreferences(saved[AUTOFILL_SETTINGS_KEY])};
+      submittedApplications:submitted.filter(session=>tabs.some(tab=>tab.id===session.tabId)),tabs:tabs.filter(tab=>Number.isSafeInteger(tab.id)&&safeJobUrl(tab.url)).map(tab=>({id:tab.id,title:tab.title||tab.url,url:tab.url,active:!!tab.active})),submission:await submissions.current(windowId,tabs),defaults:autofillPreferences(saved[AUTOFILL_SETTINGS_KEY])};
   }
   async function target(run) {
     const tab=await browser.tabs.get(run.tabId).catch(()=>null);
@@ -233,7 +248,7 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
     run.applicationId=result.selectedId;
   }
   function initializeTracking(run){
-    run.trackingToken||=crypto.randomUUID();run.listingUrl||=run.job.url;run.applicationUrl||=run.targetUrl;
+    run.trackingToken||=crypto.randomUUID();run.listingUrl||=run.job.url;run.applicationUrl||=run.job.applicationUrl||run.targetUrl;
     run.visitedUrls||=[run.targetUrl];run.pageRevision||=0;
   }
   function visit(run,url){
@@ -254,13 +269,22 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
     run.phase='submitted';run.step='review';run.message=run.options.record?'Submission recorded in Applications.':'Application submitted.';await save(run);
   }
   async function pageEvent(run,event,sender){
-    if(!run||!active(run)||sender.id!==browser.runtime.id||!sender.tab||!applicationUrl(sender.url)||applicationUrl(event.url)?.origin!==applicationUrl(sender.url).origin)return {watch:false};
+    if(!run||run.phase==='cancelled'||sender.id!==browser.runtime.id||!sender.tab||!applicationUrl(sender.url)||applicationUrl(event.url)?.origin!==applicationUrl(sender.url).origin)return {watch:false};
     // Chrome can retain the content script's initial sender.url after pushState.
     // The top tab URL is current; documentId below still binds the sender.
     // Chrome may already report the destination tab URL when the bound source
     // document's click reaches the worker. Validate its document/token below;
     // retaining that intent is what authorizes the application handoff.
     if(!sender.frameId&&event.kind!=='intent'&&event.url!==(sender.tab.url||sender.url))return {watch:false};
+    if (run.phase === 'submitted') {
+      if (!sender.frameId && isPageUpdate(event) && run.targetUrl !== event.url &&
+          matchesApplicationFollowUp(run,event.url,sender.tab.id)) {
+        visit(run,event.url);
+        await save(run);
+      }
+      return {watch:false};
+    }
+    if (event.kind === 'navigation') return {watch:false};
     initializeTracking(run);
     const child=sender.tab.id!==run.tabId&&sender.tab.openerTabId===run.tabId&&run.navigationIntent?.kind==='apply';
     if(sender.tab.id!==run.tabId&&!child)return {watch:false};
@@ -277,7 +301,10 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
         run.phase='paused';run.message='This tab shows another page. Select its job before filling.';run.epoch++;await save(run);return {watch:false};
       }
       if(child)run.tabId=sender.tab.id;
-      visit(run,event.url);if(['filling','drafting','paused'].includes(run.phase))return {watch:false};
+      const changed=run.targetUrl!==event.url||!run.visitedUrls.includes(event.url);
+      visit(run,event.url);
+      if(changed)await save(run);
+      if(['filling','drafting','paused'].includes(run.phase))return {watch:false};
       await observe(run);
       if(run.pendingSubmission&&Date.now()-run.pendingSubmission.at<300000&&!run.formErrors&&(run.receipt&&run.receipt.text!==run.pendingSubmission.baseline||confirmationRoute(event.url)))await finishSubmission(run,sender);
       else if(run.phase!=='submission-pending'){run.phase='questions';run.message='Application page updated. Autofill is available when you choose it.';await save(run);}
@@ -367,6 +394,11 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
     if(operation==='DOCK_APPLY_EVENT'){
       if(payload.event?.kind?.startsWith('speedy-'))return submissions.handle(payload.event,sender,windowId);
       const event=payload.event||{},waiting=[...pendingRuns.values()].find(item=>item.windowId===windowId&&item.tabId===sender.tab?.id&&(!event.runId||event.runId===`${item.id}:${item.epoch||0}`));
+      const tab = sender.tab;
+      if (!waiting && tab && run?.tabId !== tab.id && !(run?.tabId === tab.openerTabId && run?.navigationIntent?.kind === 'apply') && isPageUpdate(event)) {
+        const submitted = (await submittedApplications(windowId)).find(session => session.tabId === tab.id);
+        if (submitted) return pageEvent({ ...submitted, windowId },event,sender);
+      }
       return pageEvent(waiting||run,event,sender);
     }
     if(operation==='DOCK_APPLY_STATE')return state(windowId,sender);
@@ -401,7 +433,7 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
       if(profileOnly)options.record=false;
       tab||=await browser.tabs.create({windowId,url:job.url,active:true});
       if(tab.windowId!==windowId||!safeJobUrl(tab.url||tab.pendingUrl))fail('INVALID_TAB','Choose an employer tab in this browser window.');
-      if(tracking&&!sameApplicationUrl(job.url,tab.url||tab.pendingUrl))return state(windowId,sender);
+      if(tracking&&![job.url,job.applicationUrl].some(url=>sameApplicationUrl(url,tab.url||tab.pendingUrl)))return state(windowId,sender);
       const savedIdentity=applicationIdentity(job.url),pageIdentity=applicationIdentity(tab.url||tab.pendingUrl);
       if(!tracking&&savedIdentity&&pageIdentity&&savedIdentity.provider!=='page'&&savedIdentity.provider===pageIdentity.provider&&savedIdentity.key!==pageIdentity.key)fail('DIFFERENT_JOB','This form belongs to another job. Select its saved record before filling.');
       if(active(run)){
@@ -434,5 +466,5 @@ export function createDockApplyService({browser,storage,profiles,records,renderS
     if(['DOCK_APPLY_START','DOCK_APPLY_TRACK'].includes(operation)){const result=starts.then(()=>handle(operation,payload,sender));starts=result.catch(()=>{});return result;}
     if(operation==='DOCK_APPLY_EVENT'||operation==='DOCK_APPLY_ACTION'&&!['pause','cancel'].includes(payload.action)){const previous=actions.get(payload.windowId)||Promise.resolve(),result=previous.then(()=>handle(operation,payload,sender));actions.set(payload.windowId,result.catch(()=>{}));return result;}
     return handle(operation,payload,sender);
-  },async settled(windowId){const run=await load(windowId);await tasks.get(run?.id);return publicRun(run);},async closeWindow(windowId){const run=runs.get(windowId);if(run){run.phase='cancelled';run.epoch=(run.epoch||0)+1;}for(const [id,waiting]of pendingRuns)if(waiting.windowId===windowId)pendingRuns.delete(id);await pendingWrites.get(windowId);runs.set(windowId,null);await submissions.closeWindow(windowId);await storage.remove([`${runKeyPrefix}${windowId}`,pendingKey(windowId),`dock-apply-ui:v1:${windowId}`,`dock-apply-import:v1:${windowId}`]);}};
+  },async settled(windowId){const run=await load(windowId);await tasks.get(run?.id);return publicRun(run);},async closeWindow(windowId){const run=runs.get(windowId);if(run){run.phase='cancelled';run.epoch=(run.epoch||0)+1;}for(const [id,waiting]of pendingRuns)if(waiting.windowId===windowId)pendingRuns.delete(id);await pendingWrites.get(windowId);runs.set(windowId,null);await submissions.closeWindow(windowId);await storage.remove([`${runKeyPrefix}${windowId}`,pendingKey(windowId),submittedKey(windowId),`dock-apply-ui:v1:${windowId}`,`dock-apply-import:v1:${windowId}`]);}};
 }

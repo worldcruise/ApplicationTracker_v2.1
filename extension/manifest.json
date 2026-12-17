@@ -31,36 +31,6 @@
       "all_frames": true,
       "match_about_blank": true,
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://chat.deepseek.com/*"
-      ],
-      "js": [
-        "ai-apply/src/deepseek-session.js",
-        "ai-apply/src/native-chat-search.js",
-        "ai-apply/src/sidebar-history.js",
-        "ai-apply/src/deepseek-routes.js",
-        "ai-apply/src/deepseek-consent.js",
-        "ai-apply/src/deepseek-frame.js"
-      ],
-      "all_frames": true,
-      "run_at": "document_end"
-    },
-    {
-      "matches": [
-        "https://chatgpt.com/*"
-      ],
-      "js": [
-        "ai-apply/src/native-chat-search.js",
-        "ai-apply/src/build-info.js",
-        "ai-apply/src/workspace-shortcut-keys.js",
-        "ai-apply/src/sidebar-history.js",
-        "ai-apply/src/chat-history.js",
-        "ai-apply/src/chatgpt-frame.js"
-      ],
-      "all_frames": true,
-      "run_at": "document_start"
     }
   ],
   "description": "Track job applications, autofill forms, and prepare tailored resumes in one workspace.",

@@ -11,7 +11,10 @@ import { isJobrightList } from '#runtime/studio/jobright-browser.js';
 import { dockFixture, event } from './helpers/dock-records-fixture.mjs';
 
 test('the dashboard opens each saved board URL and switches to that native view', async t => {
-  const { browser, storage, tabs } = await dockFixture(t);
+  const { browser, storage, tabs, deps, request } = await dockFixture(t);
+  browser.runtime.sendMessage = async ({ operation, payload }) => ({
+    ok: true, result: operation === 'DASHBOARD_STATE' ? { candidate: await deps.profiles.bootstrap() } : await request(operation, payload),
+  });
   const window = new Window({ url: 'chrome-extension://test/sidepanel.html' });
   t.after(() => window.happyDOM.abort());
   const saved = 'https://jobright.ai/jobs/explore?conversation_id=conv-example';
@@ -30,6 +33,73 @@ test('the dashboard opens each saved board URL and switches to that native view'
     assert.equal(tabs.at(-1).url, board.id === 'jobright' ? saved : board.url);
     assert.equal(dock.root.querySelector('[data-jobright]').hidden, board.id !== 'jobright');
   }
+});
+
+test('the native dock gates job actions on profile setup and Jobright rechecks before reading the page', async t => {
+  const { browser, storage, tabs, deps } = await dockFixture(t);
+  const configured = await deps.profiles.bootstrap();
+  const window = new Window({ url: 'chrome-extension://dock-test/sidepanel.html' });
+  t.after(() => window.happyDOM.abort());
+  let candidate = null, queries = 0;
+  const openedSettings = [];
+  browser.runtime.sendMessage = async message => {
+    if (message.type === 'native-panel:navigate') openedSettings.push(message.view);
+    return { ok: true, result: { candidate, jobs: [], applications: [] } };
+  };
+  browser.tabs.query = async () => { queries++; return []; };
+  const dock = mountDockDashboard(window.document.body, { browser, privateStorage: storage });
+  t.after(() => dock.close());
+  const find = selector => dock.root.querySelector(selector);
+  const apply = find('[data-action="Apply to Job"]');
+  const queue = find('[data-action="Job Queues"]');
+  const jobright = find('[data-job-board="jobright"]');
+  await dock.ready;
+  assert.equal(find('#rd-profile-setup').hidden, false);
+  assert.equal(find('[data-action="Profile setup"]').disabled, false);
+  assert.equal(find('.rd-action-browse').getAttribute('aria-disabled'), 'true');
+  assert.ok([apply, queue, jobright].every(button => button.disabled));
+  find('[data-action="Profile setup"]').click();
+  assert.deepEqual(openedSettings, ['/settings/profile']);
+  await Promise.all([dock.showApply(), dock.showApplications('queue'), dock.showMeetings()]);
+  assert.equal(dock.root.dataset.dockView, 'dashboard');
+  assert.equal(queries, 0);
+
+  candidate = configured;
+  await browser.storage.local.set({ profile: candidate.profile });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok([apply, queue, jobright].every(button => !button.disabled));
+  assert.equal(find('#rd-profile-setup').hidden, true);
+  jobright.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(tabs.length, 1);
+  assert.equal(dock.root.dataset.dockView, 'browse');
+  const start = find('[data-start]'), queriesBeforeStart = queries;
+  assert.equal(start.disabled, false);
+
+  candidate = null;
+  start.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(queries, queriesBeforeStart, 'A missing profile must block processing before Jobright is read');
+  assert.equal(dock.root.dataset.dockView, 'dashboard');
+  assert.equal(find('#dock-browse-jobs'), null);
+  assert.ok([apply, queue, jobright].every(button => button.disabled));
+  assert.equal(find('#rd-profile-setup').hidden, false);
+});
+
+test('Jobright stops the run when the profile disappears instead of counting each listing', async () => {
+  const calls = [], lookedUp = [], notices = [];
+  const signal = new AbortController().signal;
+  const profileError = Object.assign(Error('Create a candidate profile in Settings.'), { code: 'CANDIDATE_REQUIRED' });
+  await assert.rejects(runJobright({
+    signal,
+    page: async command => { calls.push(command); return { rows: [{ id: 'first', company: 'First Company' }, { id: 'second', company: 'Second Company' }] }; },
+    lookup: async job => { lookedUp.push(job.jobId); throw profileError; },
+    save: async () => assert.fail('No jobs can be saved without a profile'),
+    notify: value => notices.push(value),
+  }), { code: profileError.code });
+  assert.deepEqual(calls, ['start']);
+  assert.deepEqual(lookedUp, ['first']);
+  assert.deepEqual(notices, []);
 });
 
 test('Browse Jobs keeps recent searches above the URL form and reopens them across panel sessions', async t => {

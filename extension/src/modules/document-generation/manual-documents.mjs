@@ -36,6 +36,7 @@ export function parseManualResume(source, request) {
   try { value = JSON.parse(raw); } catch { throw new Error('Paste one complete resume JSON object.'); }
   const envelope = value && Object.hasOwn(value, 'resume') ? {schemaVersion:1,requestId:request.id,...value} : { schemaVersion: 1, requestId: request.id, resume: value };
   if (Object.hasOwn(envelope, 'coverLetter')) delete envelope.coverLetter;
+  if (Object.hasOwn(envelope, 'salary')) delete envelope.salary;
   if (Object.hasOwn(envelope, 'runId')) delete envelope.runId;
   if (Object.hasOwn(envelope, 'job')) delete envelope.job;
   envelope.resume=restoreResumeMetadata(envelope.resume,request.input.profile);

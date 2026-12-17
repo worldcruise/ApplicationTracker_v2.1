@@ -112,7 +112,6 @@ export function createWebHeader(React) {
       return h('header', { className: 'workspace-topbar resume-studio-topbar' }, feedback, actions);
     }
 
-    const pageName = items.find(item => item.path === active)?.name || (active.startsWith('/settings') ? 'Settings' : 'Workspace');
     return h('header', { className: 'autofill-web-header' },
       h('div', { className: 'autofill-web-header-inner' },
         link('/dashboard', { className: 'autofill-web-brand', 'aria-label': `${APP_NAME} dashboard` }, [
@@ -130,7 +129,7 @@ export function createWebHeader(React) {
           link('/settings/profile',{className:'workspace-profile','aria-label':displayName?displayName+' profile':'Profile settings',title:displayName||'Profile settings'},[h('span',{key:'avatar',className:'workspace-profile-avatar','aria-hidden':true},summary?.candidate?.name?.charAt(0)||'P'),h('span',{key:'name'},summary?.candidate?.name||'My profile')]),
         ),
       ),
-      h('div',{className:'workspace-topbar'},h('div',{className:'workspace-topbar-start'},h(SidebarToggle),h('nav',{'aria-label':'Breadcrumb',className:'workspace-breadcrumb'},link('/dashboard',{},'Workspace'),h('span',{'aria-hidden':true},'/'),h('span',{'aria-current':'page'},pageName),active.startsWith('/settings/')&&h('span',null,' / '+(active.startsWith('/settings/ai/')?'AI settings / ':'')+({'resume-generation':'Resume Generation',prompt:'Prompt',candidate:'Candidate Form',keywords:'Keyword highlights',keyboard:'Keyboard shortcuts'}[active.split('/').at(-1)]||active.split('/').at(-1).replace(/^./,letter=>letter.toUpperCase()))))), actions),
+      h('div', { className: 'workspace-topbar' }, h(SidebarToggle), actions),
       feedback,
     );
   };

@@ -10,7 +10,7 @@ import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 function folder(name,permission='granted'){
  const files=new Map(),folders=new Map();
  return {name,files,folders,queryPermission:async()=>permission,
-  async getDirectoryHandle(name){if(!folders.has(name))folders.set(name,folder(name));return folders.get(name);},
+  async getDirectoryHandle(name,{create=false}={}){if(!folders.has(name)){if(!create)throw Object.assign(Error('Not found'),{name:'NotFoundError'});folders.set(name,folder(name));}return folders.get(name);},
   async getFileHandle(name,{create=false}={}){
    if(!files.has(name)){if(!create)throw Object.assign(Error('Not found'),{name:'NotFoundError'});files.set(name,new Uint8Array());}
    return {createWritable:async()=>({write:async bytes=>files.set(name,new Uint8Array(bytes)),close:async()=>{}}),getFile:async()=>({size:files.get(name).length})};
@@ -66,7 +66,16 @@ test('folder delivery marks files complete and opens the cached PDF preview with
  const f=configured(),state={...run,id:'generation',phase:'complete',result:{resume:{}},documentSettings:{selectedModules:['resume'],formats:['pdf'],autoDownload:true,autoPreview:true}},cached=new Map(),previews=[];
  const browser={runtime:{sendMessage:async()=>({}),getURL:path=>'chrome-extension://test/'+path},storage:{local:memoryStorage({})},downloads:{onChanged:event(),download:()=>{throw Error('Chrome download should not run');}},tabs:{query:async()=>[],create:async data=>previews.push(data)}};
  const store={get:async()=>structuredClone(state),update:async(id,edit)=>{Object.assign(state,edit(structuredClone(state)));return {value:structuredClone(state)};}};
- const delivery=createDocumentDownloads({browser,store,jobs:{},files:{put:async value=>cached.set(value.key,value),get:async key=>cached.get(key)},saveGenerated:async()=>{},exportFiles:async()=>({files:[file],errors:[]}),writeToDirectory:f.write});t.after(()=>delivery.dispose());
+ state.jobId='job';state.job={...state.job,id:'job',updatedAt:1};
+ const queue={requests:[state.job]};
+ const jobs={getJob:async()=>queue.requests[0],change:async edit=>({value:edit(queue)})};
+ const delivery=createDocumentDownloads({browser,store,jobs,files:{put:async value=>cached.set(value.key,value),get:async key=>cached.get(key)},saveGenerated:async()=>{},exportFiles:async()=>({files:[file],errors:[]}),writeToDirectory:f.write});t.after(()=>delivery.dispose());
  await delivery.start(state.id);assert.equal(state.downloads.state,'complete');assert.equal(state.downloads.files[0].destination.rootName,'Exports');assert.equal(cached.get(state.downloads.files[0].key).state,'complete');assert.equal(previews.length,1);assert.match(previews[0].url,/preview\.html\?aiFile=/);
  await delivery.start(state.id);assert.equal(previews.length,1,'a repeated notification must not export again');
+ assert.equal(queue.requests.length,1,'A folder created by this export does not count as a duplicate');
+ state.id='replacement-generation';delete state.downloads;
+ await delivery.start(state.id);
+ assert.equal(state.downloads.duplicateCompany,'Example / Employer');
+ assert.equal(queue.requests.length,0);
+ assert.equal(f.handle.folders.get('Example _ Employer').files.size,1);
 });

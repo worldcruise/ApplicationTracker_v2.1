@@ -1,23 +1,43 @@
-import { EMBED_RULE_ID, DEEPSEEK_EMBED_RULE_ID, embedRules, deepseekEmbedRules } from '../../platform/provider-chat/sidebar-protocol.mjs';
 import { createJobExtractionService } from '../../modules/job-capture/job-extraction-service.mjs';
 import { createGenerationService } from '../../services/documents/generation-service.mjs';
 import { createDocumentDownloads } from '../../modules/document-delivery/document-downloads.mjs';
 import { resolveApplicationUrls } from '../../modules/job-capture/job-apply-url.mjs';
 import { createResumeBatch } from '../../services/documents/resume-batch.mjs';
+import { hasDocumentExportAccess } from '../../modules/document-delivery/document-export-directory.js';
+import { createQueueStore } from '../../modules/job-queue/queue-store.mjs';
+import { isNativeDockSender } from '../../platform/chrome/settings-access.js';
 import '#runtime/ai-apply/src/build-info.js';
 
 export function initializeTemplateWorker({authorizeUI,isUI,readPageCommands,readResumePrompt,writeToDirectory}) {
-const documentDownloads = createDocumentDownloads({writeToDirectory,onChange: run => ['complete','failed','partial','skipped'].includes(run?.downloads?.state) ? resumeBatch.tick() : undefined });
-const generations = createGenerationService({readResumePrompt, onTabClosed: () => resumeBatch.tick(),
+const documentDownloads = createDocumentDownloads({writeToDirectory,onChange: async run => {
+  if (run?.downloads?.tabReset === 'pending') await generations.resetDeliveredTab(run.id);
+  if (['complete','failed','partial','skipped'].includes(run?.downloads?.state)) await resumeBatch.tick();
+} });
+const generations = createGenerationService({readResumePrompt, managedTabs: true, onTabClosed: () => resumeBatch.tick(),
   onComplete: async run => { await documentDownloads.start(run); await resumeBatch.tick(); } });
-const resumeBatch = createResumeBatch({ generations, startDelivery: documentDownloads.start });
+const resumeBatch = createResumeBatch({ generations, managedTabs: true, startDelivery: documentDownloads.start, hasFolderAccess: hasDocumentExportAccess });
 void generations.reconnect({chatGPTOnly: true}).finally(() => resumeBatch.tick()).catch(() => {});
 void documentDownloads.reconnect().catch(() => {});
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !message?.type?.startsWith('generation.')) return false;
   const ui = isUI(sender);
   let task;
-  if (ui && message.type === 'generation.start') task = () => generations.start(message.jobId, message.provider);
+  if (message.type === 'generation.tab-counts' && (ui || isNativeDockSender(sender))) task = async () => {
+    const provider = message.provider === 'deepseek' ? 'deepseek' : 'chatgpt';
+    const [counts, registerableTabs] = await Promise.all([generations.tabCounts(provider), generations.registerableTabs(provider)]);
+    if (counts.idle) void resumeBatch.tick().catch(() => {});
+    return { ...counts, registerableTabs };
+  };
+  if (message.type === 'generation.manage-tabs' && (ui || isNativeDockSender(sender))) task = async () => {
+    const window = await chrome.windows.getCurrent();
+    await generations.changeManagedTabs(message.provider, message.action, window.id, message.tabId);
+  };
+  if (ui && message.type === 'generation.start') task = async () => {
+    const job=(await createQueueStore().read()).requests.find(row=>row.id===message.jobId);
+    if (!job) throw Error('This job is no longer in the queue.');
+    if (!await hasDocumentExportAccess(job.input.candidateId)) throw Error('Resume folder access is needed. Grant access in the inspector, then start again.');
+    return generations.start(message.jobId,message.provider);
+  };
   if (ui && message.type === 'generation.copy-prompt') task = () => generations.copyPrompt(message.jobId);
   if (ui && message.type === 'generation.batch-start') task = () => resumeBatch.start(message.candidateId, message.provider);
   if (ui && message.type === 'generation.batch-stop') task = () => resumeBatch.stop();
@@ -67,8 +87,8 @@ function configureSidebar() {
       // the panel. The automatic side-panel action skips that permission grant.
       chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }),
       chrome.declarativeNetRequest.updateDynamicRules({
-        removeRuleIds: [EMBED_RULE_ID, DEEPSEEK_EMBED_RULE_ID],
-        addRules: [...embedRules(chrome.runtime.id), ...deepseekEmbedRules(chrome.runtime.id)]
+        // Remove legacy iframe header rules on upgrade.
+        removeRuleIds: [1, 2]
       })
     ]).catch(error => {
       configuring = null;

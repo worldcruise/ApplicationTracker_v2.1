@@ -1,11 +1,10 @@
 import {savedPDFPreview} from '../document-delivery/saved-pdf-preview.mjs';
 import {connectDocumentDrag} from '../autofill/apply-resume-drag.mjs';
-import {matchesApplicationSession,sameApplicationUrl} from '../applications/application-identity.mjs';
+import {applicationSessionDetails,matchesApplicationFollowUp,sameApplicationUrl} from '../applications/application-identity.mjs';
 import { icon } from '../../apps/apply-workspace/icons.mjs';
 import { prompts, connectPromptSettings } from '../prompt-library/studio-prompts.mjs';
 import { savedChatUrl, requestChatUrl } from '../../platform/provider-chat/saved-chat.mjs';
 import { resumeTemplates, resumeTemplate } from '../resume-studio/resume-templates.mjs';
-import { metadataProvenance, provenanceLabel } from '../job-capture/job-metadata.mjs';
 import { requestJobPageAccess } from '../job-capture/job-page-access.mjs';
 import { canCaptureJobUrl } from '../job-capture/job-capture-url.mjs';
 import { duplicateCheckStorageKey, duplicateJobUrl, jobUrlInList } from '../job-queue/job-duplicates.mjs';
@@ -24,12 +23,12 @@ import { hostMatches } from '../job-capture/job-boards.js';
 import { companyMonogram, createApplyJobs } from '../autofill/apply-jobs.mjs';
 import { batchActiveJobIds, batchKey } from '../../services/documents/resume-batch.mjs';
 import { importJobCsv } from '../record-transfer/job-csv.mjs';
-import {requestDocumentExportAccess} from '../document-delivery/document-export-directory.js';
+import {readDocumentExportFolder,requestDocumentExportAccess} from '../document-delivery/document-export-directory.js';
 
-export function createStudio({ openDialog, showStudio, showChat, syncChat = async () => {}, moveTab, queue,
+export function createStudio({ openDialog, showStudio, showChat, moveTab, queue,
   generations, openApplication, openProfileSettings, getChatProvider = () => 'chatgpt', getCurrentChat = () => null,onApplySelection=()=>{} }) {
   const q = selector => document.querySelector(selector);
-  let requests = [], generationSettings={},applicationSession=null,applicationSessionSignature='';
+  let requests = [], generationSettings={},applicationSession=null,applicationSessions=[],applicationSessionSignature='';
   const generationSettingsReady=readDocumentSettings().then(value=>{generationSettings=value;});
   const generationSettingsChanged=(changes,area)=>{if(area==='local'&&changes[DOCUMENT_SETTINGS_KEY]){generationSettings=normalizeDocumentSettings(changes[DOCUMENT_SETTINGS_KEY].newValue);renderQueue();}};
   chrome.storage.onChanged.addListener(generationSettingsChanged);
@@ -53,8 +52,16 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     q('#queue-notice-title').textContent = title;
     q('#queue-notice-message').textContent = message;
     q('#queue-notice').hidden = false;
-    q('.queue-bar').title = `${title}. ${message}`;
     noticeTimer = setTimeout(() => { q('#queue-notice').hidden = true; }, 7000);
+  }
+  async function requireResumeFolderAccess() {
+    try {
+      const {root} = await readDocumentExportFolder(candidateId());
+      if (root?.handle && await root.handle.queryPermission?.({mode:'readwrite'}) === 'granted') return true;
+    } catch {}
+    showNotice('Resume folder access needed', 'Grant access to the resume folder, then start again.');
+    q('#results-panel .export-folder-grant')?.focus();
+    return false;
   }
   q('#queue-notice-dismiss').addEventListener('click', () => { clearTimeout(noticeTimer); q('#queue-notice').hidden = true; });
   const duplicateOptionReady = chrome.storage.local.get(duplicateCheckStorageKey)
@@ -84,7 +91,6 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   const applyJobs = createApplyJobs({ onSelectionChange: request => {
     onApplySelection(request);
     clearPreview();
-    if (q('#apply-tab').getAttribute('aria-selected') === 'true') syncApplyChat(request);
   } });
   const closeDocumentDrag = connectDocumentDrag({
     handles:q('.apply-documents').querySelectorAll('[data-drag-document]'), selectedJob:applyJobs.selected, runtime:chrome.runtime,
@@ -98,13 +104,6 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     },
   });
   window.addEventListener('pagehide', closeDocumentDrag, {once:true});
-  function syncApplyChat(request = applyJobs.selected(), options) {
-    const url = request && (generations.forJob(request.id)?.url || requestChatUrl(request));
-    return syncChat(url, options).catch(error => {
-      if (request && applyJobs.selected()?.id === request.id) q('#apply-feedback').textContent = error.message;
-    });
-  }
-  q('#apply-tab').addEventListener('click', () => syncApplyChat());
   let detailRequestId = null;
   let queueSearch = '', queueFilter = 'all';
   let reading = null;
@@ -127,14 +126,14 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   };
   chrome.tabs.onRemoved.addListener(releaseTabDraft);
   const jobFields = { company: '#job-company', role: '#job-title', url: '#job-url', description: '#job-description',
-    applicationUrl:'#job-application-url', salary:'#job-salary', employmentType:'#job-employment-type' };
+    applicationUrl:'#job-application-url', salary:'#job-salary' };
   const jobDraft = () => Object.fromEntries(Object.entries(jobFields).map(([key, selector]) => [key, q(selector).value]));
-  const status = text => { q('#workspace-status').textContent = text; q('.queue-bar').title = text; };
+  const status = text => { q('#workspace-status').textContent = text; };
   const candidateId = () => savedProfile?.id || '';
   const profile = () => savedProfile || {name:'Create your profile',role:'No profile yet',summary:'Enter your details or upload a resume in Settings → Profile.',skills:[],experience:[],education:[],isExample:false,filename:''};
   let csvInput = null, csvBusy = false, csvCheckExisting = true;
   for (const id of ['import-job-csv','manual-job-import']) q('#'+id).addEventListener('click', () => {
-    if (csvBusy) return;
+    if (csvBusy || !candidateId()) return;
     csvInput = q('#manual-job-dialog').open ? manualJob.context() : structuredClone({ candidateId:candidateId(),profile:profile(),resumeTemplate:q('#resume-template').value,promptTemplate:q('#prompt-template').value,prompt:prompts[q('#prompt-template').value].text });
     csvCheckExisting = q('#check-existing-jobs').checked;
     q('#job-csv-file').value = ''; q('#job-csv-file').click();
@@ -158,7 +157,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     finally {
       csvBusy = false;
       for (const button of q('#job-csv-dialog').querySelectorAll('button')) button.disabled = false;
-      for (const id of ['import-job-csv','manual-job-import']) q('#'+id).disabled = false;
+      renderQueue();
     }
   });
   async function perform(task, key = 'general') {
@@ -227,39 +226,45 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     q('#cover-letter-copy').replaceChildren();
   }
   function renderQueue() {
-    q('#studio-dock-toggle .preview-label').textContent = 'Saved jobs';
     const all = requests.filter(request => request.input.candidateId === candidateId() && request.state !== 'cancelled' && !request.capturePending);
     const own = all.map(job=>{if(isJobReady(job))return {...job,state:'ready',needsAction:false,error:''};const run=generations.forJob(job.id);return run&&(['attention','invalid','stopped'].includes(run.phase)||run.trackingState==='suspended'||['failed','partial'].includes(run.downloads?.state)) ? {...job,state:'attention'} : job;});
     const batchActive = batchState?.active;
     const queued = own.filter(job => job.state === 'queued' && !job.resume && !job.isExample && !generations.forJob(job.id));
     q('#generate-all-resumes').disabled = pendingActions.has('batch') || !batchActive && (!initialized || !queued.length);
-    q('#batch-button-label').textContent = batchActive ? 'Stop starting jobs' : 'Generate all resumes';
-    q('#batch-status').textContent = batchState?.candidateId === candidateId() ? batchState.message || '' : batchActive ? 'Resume generation is running for another candidate.' : '';
-    const overlay = q('#batch-overlay');
-    if (batchActive && !overlay.open) openDialog('batch-overlay');
-    if (!batchActive && overlay.open) overlay.close();
-    q('#batch-overlay-stop').disabled = pendingActions.has('batch-stop');
-    q('#batch-overlay-progress').textContent = pendingActions.has('batch-stop') ? 'Stopping the remaining queue…' : batchState?.message || '';
-    const activeJobIds = batchActiveJobIds(batchState);
-    const batchJob = requests.find(job => job.id === activeJobIds[0]);
-    const others = activeJobIds.length - 1;
-    q('#batch-overlay-company').textContent = batchJob ? `${batchJob.input.job.company} · ${batchJob.input.job.role}${others > 0 ? ` and ${others} more` : ''}` : '';
+    q('#batch-button-label').textContent = batchActive ? 'Stop' : 'Generate all resumes';
+    const batchMessage = batchState?.message || '';
+    q('#batch-status').textContent = batchState?.candidateId === candidateId()
+      ? batchMessage.startsWith('Stopped starting jobs.') ? '' : batchMessage
+      : batchActive ? 'Resume generation is running for another candidate.' : '';
+    const activeJobIds = new Set(batchActiveJobIds(batchState));
     const matches = request => {
       const text = `${request.input.job.company} ${request.input.job.role}`.toLocaleLowerCase();
       return text.includes(queueSearch) && (queueFilter === 'all' || request.state === queueFilter);
     };
     const visible = own.filter(matches);
     q('#queue-no-matches').hidden = !all.length || visible.length > 0;
-    q('#add-request').disabled = !initialized || pendingActions.has('add');
+    q('#add-request').disabled = !initialized || !candidateId() || pendingActions.has('add');
+    for (const id of ['import-job-csv','manual-job-import']) q('#'+id).disabled = !initialized || !candidateId() || csvBusy;
     q('#discard-job').disabled = !initialized || pendingActions.has('add');
     q('#review-count').textContent = own.length;
-    q('#queue-owner').textContent = profile().name;
+    const readyCount = own.filter(job => job.state === 'ready').length;
+    const reviewCount = own.filter(job => job.state === 'attention').length;
+    const summary = q('#queue-status-summary');
+    const summaryText = `${own.length} total / ${readyCount} ready / ${reviewCount} need review`;
+    if (summary.textContent !== summaryText) summary.textContent = summaryText;
     q('#empty-queue').hidden = all.length > 0;
     const renderCard = request => {
       const { input } = request;
       const company = input.tailor ? input.job.company || 'Company not provided' : 'Base resume';
       const card = element('li', 'job-request');
       card.dataset.requestId = String(request.id);
+      const currentRun = generations.forJob(request.id);
+      if (batchActive && activeJobIds.has(request.id) && (!currentRun || ['opening', 'preparing', 'sending', 'submitted', 'generating', 'validating'].includes(currentRun.phase))) {
+        const progress = element('div', 'batch-card-progress');
+        progress.setAttribute('role', 'progressbar');
+        progress.setAttribute('aria-label', 'Generating resume');
+        card.append(progress);
+      }
       const top = action('', null, 'toggle-card', request.id);
       top.className = 'request-top request-title-button';
       top.setAttribute('aria-label', `Expand or collapse ${input.job.role} at ${company}`);
@@ -273,10 +278,14 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
         title.append(salary);
       }
       const stamp = element('span', 'request-stamp');
+      const run = generations.forJob(request.id);
+      const failureReason = !request.resume && !runningPhases.includes(run?.phase)
+        ? run?.error?.trim() || request.error?.trim() || run?.downloads?.errors?.find(item => item.message)?.message
+        : '';
       const pill = element('span', 'state-pill');
-      pill.dataset.state = request.state;
+      pill.dataset.state = failureReason ? 'attention' : request.state;
       const labels = { ready: 'Ready', queued: 'Queued', attention: 'Need action' };
-      pill.append(icon(request.state === 'ready' ? 'check' : 'clock'), document.createTextNode(labels[request.state] || request.state));
+      pill.append(icon(pill.dataset.state === 'ready' ? 'check' : 'clock'), document.createTextNode(labels[pill.dataset.state] || pill.dataset.state));
       stamp.append(pill);
       const chevron = icon('chevron-down'); chevron.classList.add('card-chevron'); stamp.append(chevron);
       if (request.updatedAt) {
@@ -291,12 +300,17 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       logo.setAttribute('aria-hidden', 'true');
       const identity = element('span', 'request-identity'); identity.append(logo, title);
       top.append(identity, stamp); card.append(top);
+      if (failureReason) {
+        const failure = element('p', 'generation-status request-failure', failureReason);
+        failure.setAttribute('role', 'status');
+        card.append(failure);
+      }
       const controls = element('div', 'request-controls');
       const details = action('Details', 'info', 'details', request.id); details.classList.add('request-detail-button');
       const toolsBody = element('div', 'request-tools-body'); toolsBody.id = `job-actions-${request.id}`;
       toolsBody.hidden = expandedCard !== String(request.id);
       if(request.state==='attention') {
-        const run=generations.forJob(request.id),fetch=action('Fetch result again','refresh','refetch-generation',request.id);
+        const fetch=action('Fetch result again','refresh','refetch-generation',request.id);
         fetch.disabled=!run?.sendIntentAt || pendingActions.has(`refetch-generation:${request.id}`);
         fetch.title=run?.sendIntentAt ? 'Read the existing AI reply again without sending a new prompt' : 'No submission was recorded. Use Resume to prepare the prompt first.';
         toolsBody.append(fetch);
@@ -311,9 +325,10 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
         if (pendingActions.has(`apply:${request.id}`)) link.setAttribute('aria-busy', 'true');
         link.href = jobUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; links.append(link);
       }
-      if (request.state === 'ready' || requestChatUrl(request)) {
+      const originalChatUrl = savedChatUrl(generations.forJob(request.id)?.url) || requestChatUrl(request);
+      if (request.state === 'ready' || originalChatUrl) {
         const review = action('Open chat', 'chat', 'review', request.id);
-        review.disabled = !requestChatUrl(request);
+        review.disabled = !originalChatUrl;
         review.title = review.disabled ? 'No originating conversation is recorded. Open Details to inspect this result.' : 'Open this result’s originating conversation';
         links.append(review);
       }
@@ -325,7 +340,6 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       if (!request.isExample) {
         const generation = element('div', 'request-generation');
         const actions = element('div', 'generation-actions');
-        const run = generations.forJob(request.id);
         const complete = run && ['complete', 'invalid'].includes(run.phase);
         const stopped = run && (['attention', 'stopped'].includes(run.phase) || run.provider === 'deepseek' && run.trackingState === 'suspended');
         const fetchable=request.state==='attention'&&run?.sendIntentAt;
@@ -339,7 +353,9 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
         if (run) {
           const note = element('p', 'generation-status', isJobReady(request)&&['invalid','attention','stopped'].includes(run.phase)?'Documents ready':`${run.provider === 'deepseek' ? 'DeepSeek' : 'ChatGPT'} · ${phaseLabel(run)}${run.error ? '. ' + run.error : ''}`);
           note.setAttribute('role', 'status'); note.title = note.textContent;
-          if (request.state === 'ready' && !run.error) generation.append(note); else card.append(note);
+          if (!failureReason) {
+            if (request.state === 'ready' && !run.error) generation.append(note); else card.append(note);
+          }
           if (complete || stopped) actions.append(action('Open AI tab', 'external', 'open-generation', request.id));
           if (run.phase === 'complete') {
             const download = action('Download files', 'download', 'download-generation', request.id);
@@ -368,7 +384,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       remove.title = `Remove ${company} from the queue`;
       actions.append(resume, letter, action('Update', 'file-pen', 'documents', request.id), remove);
       toolsBody.prepend(actions); controls.append(action('Copy','copy','copy-prompt',request.id));
-      if(generations.forJob(request.id)||requestChatUrl(request))controls.append(action('Open AI chat','chat',generations.forJob(request.id)?'open-generation':'review',request.id));
+      if(originalChatUrl)controls.append(action('Open AI chat','chat','review',request.id));
       controls.append(details);
       for(const button of controls.children){
         button.setAttribute('aria-label',button.textContent.trim());button.title=button.textContent.trim();
@@ -380,12 +396,6 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     q('#resume-queue').replaceChildren(...visible.map(renderCard));
     applyJobs.render({ jobs: own, candidate: { id: candidateId(), name: profile().name },
       currentTabUrl,currentTabId,applicationSession,pending: pendingActions });
-    const counts = own.reduce((total, request) => { total[request.state] = (total[request.state] || 0) + 1; return total; }, {});
-    const parts = [];
-    if (counts.ready) parts.push(`${counts.ready} ready`);
-    if (counts.queued) parts.push(`${counts.queued} queued`);
-    if (counts.attention) parts.push(`${counts.attention} need attention`);
-    q('#queue-summary').textContent = parts.join(' · ') || 'Queue empty';
     renderCurrentJob(); renderCaptures();
   }
 
@@ -406,8 +416,9 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       : 'Add This Job in One Click';
   }
   function canCaptureCurrentJob() {
-    return initialized && Number.isInteger(currentTabId) && currentTabId >= 0 && canCaptureJobUrl(currentTabUrl) &&
-      !jobUrlInList(currentTabUrl, candidateId(), requests)&&!matchesApplicationSession(applicationSession,currentTabUrl,currentTabId);
+    return initialized && Boolean(candidateId()) && Number.isInteger(currentTabId) && currentTabId >= 0 && canCaptureJobUrl(currentTabUrl) &&
+      !jobUrlInList(currentTabUrl, candidateId(), requests) && !applicationSessions.some(session =>
+        (!session.candidateId || session.candidateId === candidateId()) && matchesApplicationFollowUp(session,currentTabUrl,currentTabId));
   }
   q('#queue-search').addEventListener('input', event => { queueSearch = event.target.value.trim().toLocaleLowerCase(); renderQueue(); });
   q('#queue-filter').addEventListener('change', event => { queueFilter = event.target.value; renderQueue(); });
@@ -446,17 +457,13 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
         }
         if (jobUrlInList(url, input.candidateId, queue.snapshot().requests)) return;
         const fields = response.fields;
-        if (!fields.url) {
-          manual('Enter the employer’s job URL to add this posting.');
-          return;
-        }
-        if (!fields.description?.trim()) {
-          manual('This page did not provide a job description. Paste it below to add the job.');
+        if (!fields.url && !fields.applicationUrl) {
+          manual('Enter the application URL to add this posting.');
           return;
         }
         // Use the freshly read page, never a manually entered URL or another tab's draft.
         input.job = { company: fields.company?.trim() || '', role: fields.role?.trim() || '',
-          url: fields.url, description: fields.description.trim(), ...capturedJobDetails(fields), ...source,
+          url: fields.url || fields.applicationUrl, description: fields.description?.trim() || '', ...capturedJobDetails(fields), ...source,
           ...(fields.salary?.trim() ? {salary:fields.salary.trim()} : {}),tabId, provenance: response.provenance };
         const directUrl = input.job.applicationUrl;
         let applyUrls = directUrl && (!isHiringCafe(url) || !isHiringCafe(directUrl)) ? [directUrl] : [];
@@ -526,7 +533,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       for (const [key, selector] of Object.entries(jobFields)) {
         q(selector).value = draft?.[key] || ''; q(selector).setCustomValidity('');
       }
-      q('#captured-job-details').open = Boolean(draft?.applicationUrl || draft?.salary || draft?.employmentType);
+      q('#captured-job-details').open = Boolean(draft?.applicationUrl || draft?.salary);
     }
     if (!manualUrls.has(currentTabId) && /^https?:\/\//i.test(url || '')) {
       q('#job-url').value = url;
@@ -547,7 +554,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     if (tabId === currentTabId) renderReadButton();
   }
   async function readPage(tabId = currentTabId, { askAccess = false, showErrorDialog = true } = {}) {
-    if (!Number.isInteger(tabId) || reading?.tabId === tabId || reading?.phase === 'permission') return;
+    if (!candidateId() || !Number.isInteger(tabId) || reading?.tabId === tabId || reading?.phase === 'permission') return;
     const before = tabId === currentTabId ? jobDraft() : jobDrafts.get(tabId) ||
       Object.fromEntries(Object.keys(jobFields).map(key => [key, '']));
     const request = {id:crypto.randomUUID(),tabId,before,phase:askAccess ? 'permission' : 'extracting'};
@@ -592,14 +599,12 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
         }
       }
       jobDrafts.set(request.tabId,merged);
-      if (active && ['applicationUrl','salary','employmentType'].some(key=>merged[key])) {
+      if (active && ['applicationUrl','salary'].some(key=>merged[key])) {
         q('#captured-job-details').open = true;
       }
       if (active) renderCurrentJob();
-      const missing = response.missing?.filter(key=>['company','role','description'].includes(key)) || [];
-      const names = {company:'company name',role:'job title',description:'Job Description'};
-      const message = missing.length ? `Read ${filled} fields. Review missing ${missing.map(key=>names[key] || key).join(', ')}.` : 'Job details read. Review the fields before adding to queue.';
-      readMessage(request.tabId, missing.length ? 'warning' : 'success', message);
+      const message = 'Job details read. Review the fields before adding to queue.';
+      readMessage(request.tabId, 'success', message);
       status(active ? message : 'Job details saved to the source tab’s draft.');
       return response;
     } catch (error) {
@@ -647,28 +652,16 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     q('#prompt-text').textContent = prompt.text;
   }
   function renderSource(request) {
-    const source = requestChatUrl(request);
+    const source = savedChatUrl(generations.forJob(request.id)?.url) || requestChatUrl(request);
     const current = savedChatUrl(getCurrentChat());
     const savedCompany = request.input.tailor;
-    q('#request-source-note').textContent = source ? `Connected chat · ${request.input.job.company}`
-      : savedCompany ? 'Open this job’s conversation in Chat, then connect it here to reopen it from the queue.'
-      : 'Connect conversations from a job with a company attached.';
+    q('#request-source-note').textContent = source || (savedCompany ? 'Open this job’s conversation in Chat, then connect it here to reopen it from the queue.'
+      : 'Connect conversations from a job with a company attached.');
     q('#request-open-chat').disabled = !source;
     const connect = q('#request-connect-chat');
     connect.disabled = !savedCompany || !current || source === current;
     connect.title = !current ? 'Open a conversation in Chat first' : 'Connect the current conversation to this saved company';
     connect.replaceChildren(icon('link'), document.createTextNode(source ? 'Replace with current chat' : 'Connect current chat'));
-  }
-  function renderRetrievalStatus(request){
-    const section=q('#request-retrieval-status');if(!section)return;
-    const run=generations.forJob(request.id);section.hidden=!run;if(!run)return;
-    q('#request-retrieval-label').textContent=(run.provider==='deepseek'?'DeepSeek':'ChatGPT')+' · '+phaseLabel(run);
-    const status={phase:run.phase,...run.error?{error:run.error}:{},capture:run.captureDiagnostics||null};
-    q('#request-retrieval-data').textContent=JSON.stringify(status,null,2);
-    q('#request-copy-retrieval').onclick=async()=>{
-      try{await navigator.clipboard.writeText(JSON.stringify(status,null,2));q('#request-retrieval-label').textContent='Retrieval status copied.';}
-      catch{q('#request-retrieval-label').textContent='Select and copy the status below.';}
-    };
   }
   function requestDetails(request, reveal = true) {
     detailRequestId = request.id;
@@ -677,20 +670,9 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     mark.title=request.capturePending?'Finish saving this job before marking it applied.':'Record this job in Applications with its saved documents';
     if(reveal){q('#request-application-status').textContent='';q('#request-application-status').dataset.state='';}
     const { input } = request;
-    q('#request-dialog-title').textContent = `${input.tailor ? input.job.company : 'Base resume'} · #${String(request.id).padStart(3, '0')}`;
-    const metadata = [
-      ['Candidate', input.profile.name], ['Job title', input.job.role], ['Company name', input.job.company],
-      ['Resume template', resumeTemplate(input.resumeTemplate).name],
-      ['Prompt template', prompts[input.promptTemplate]?.name || 'Saved prompt'], ['Mode', input.tailor ? 'Tailored resume' : 'Base resume']
-    ];
-    const provenance = metadataProvenance(input.job);
-    metadata.push(['Company source', provenanceLabel(provenance.company)], ['Job title source', provenanceLabel(provenance.role)]);
-    if (input.job.salary) metadata.push(['Salary / Compensation',input.job.salary],['Salary source',input.job.salarySource === 'estimated' ? 'AI estimate (not listed)' : input.job.salarySource === 'listed' ? 'Listed in the job' : 'Entered or extracted']);
-    if (input.job.salaryBasis) metadata.push(['Estimate assumptions',input.job.salaryBasis]);
-    if (input.job.employmentType) metadata.push(['Employment type',input.job.employmentType]);
-    if (input.tailor && input.job.url) metadata.push(['Source URL', input.job.sourceUrl || input.job.url]);
-    q('#request-metadata').replaceChildren(...metadata.flatMap(([label, value]) => [element('dt', '', label), element('dd', '', value)]));
-    q('#request-prompt').textContent = input.prompt;
+    const title = q('#request-dialog-title');
+    title.textContent = input.job.company?.trim() || 'Saved job';
+    title.title = title.textContent;
     q('#request-job').textContent = input.tailor ? input.job.description : 'No job description attached to this base resume.';
     q('#request-job').value=q('#request-job').textContent;
     for(const key of ['company','role','salary','url']) q('#request-field-'+key).value=input.job[key] || '';
@@ -698,9 +680,6 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     listing.textContent = input.job.applicationUrl ? 'Application URL' : 'Open job listing';
     listing.hidden = !listingUrl;
     if (listingUrl) listing.href = listingUrl; else listing.removeAttribute('href');
-    q('#request-output-section').hidden = !request.resume && !request.rawOutput;
-    q('#request-output').textContent = request.resume ? JSON.stringify(request.resume, null, 2) : request.rawOutput || '';
-    renderRetrievalStatus(request);
     renderSource(request);
     if (reveal) openDialog('request-dialog');
   }
@@ -756,7 +735,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       return;
     }
     if (button.dataset.action === 'prepare-application') {
-      applyJobs.select(request.id); showStudio('apply'); syncApplyChat(request); return;
+      applyJobs.select(request.id); showStudio('apply'); return;
     }
     if (button.dataset.action === 'copy-prompt') {
       void perform(async()=>{
@@ -770,6 +749,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       void perform(async () => {
         const run = generations.forJob(request.id);
         if (name === 'generate') {
+          if (!await requireResumeFolderAccess()) return;
           awaitingReview.add(request.id);
           try { await generations.start(request.id, getChatProvider()); status('Document generation connected to the AI tab. Progress is saved while the dock is closed.'); }
           catch (error) { awaitingReview.delete(request.id); throw error; }
@@ -783,8 +763,8 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     }
     if (button.dataset.action === 'details') requestDetails(request);
     if (button.dataset.action === 'review') {
-      const url = requestChatUrl(request);
-      if (url) void perform(async()=>{const windowId=Number(new URL(location.href).searchParams.get('windowId'))||(await chrome.windows.getCurrent()).id;const reply=await chrome.runtime.sendMessage({type:'ai-apply.tools',payload:{action:'chat.open',jobId:request.id,conversationUrl:url,windowId}});if(!reply?.ok)throw Error(reply?.error||'The connected AI chat could not open.');},`open-chat:${request.id}`);
+      const url = savedChatUrl(generations.forJob(request.id)?.url) || requestChatUrl(request);
+      if (url) void perform(async()=>{const windowId=Number(new URL(location.href).searchParams.get('windowId'))||(await chrome.windows.getCurrent()).id;const reply=await chrome.runtime.sendMessage({type:'ai-apply.tools',payload:{action:'chat.open',jobId:request.id,conversationUrl:url,windowId,registered:!button.closest('#apply-panel')}});if(!reply?.ok)throw Error(reply?.error||'The connected AI chat could not open.');},`open-chat:${request.id}`);
     }
     if (button.dataset.action === 'preview') {
       if(button.closest('#apply-panel, #resume-queue'))void perform(()=>previewOnPage(request,'resume'),`preview-resume:${request.id}`);
@@ -894,12 +874,6 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   q('#add-request').addEventListener('click', () => { void perform(async () => {
     q('#queue-notice').hidden = true; clearTimeout(noticeTimer);
     const description = q('#job-description').value.trim();
-    if (q('#tailor').checked && !description) {
-      status('Add a job description before preparing a tailored resume.');
-      q('#job-description').setCustomValidity('Add a job description before preparing a tailored resume.');
-      q('#job-description').reportValidity();
-      return;
-    }
     const tailor = q('#tailor').checked;
     const draft = jobDraft();
     const jobUrl = tailor ? cleanJobUrl(draft.url) : '';
@@ -912,9 +886,13 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       q('#job-application-url').setCustomValidity('Enter an http:// or https:// application URL.');
       q('#job-application-url').reportValidity(); return;
     }
+    if (tailor && !applyUrl && (!jobUrl || canonicalJobrightPostingUrl(jobUrl) || isHiringCafe(jobUrl))) {
+      q('#job-application-url').setCustomValidity('Enter an application URL.');
+      q('#job-application-url').reportValidity(); return;
+    }
     const jobrightUrl = canonicalJobrightPostingUrl(jobUrl);
     const sourceUrl = tailor ? jobrightUrl || canonicalJobrightPostingUrl(currentTabUrl) : '';
-    const url = jobrightUrl && applyUrl && !hostMatches(new URL(applyUrl).hostname, 'jobright.ai') ? applyUrl : jobUrl;
+    const url = jobrightUrl && applyUrl && !hostMatches(new URL(applyUrl).hostname, 'jobright.ai') ? applyUrl : jobUrl || applyUrl;
     const promptTemplate = tailor ? q('#prompt-template').value : 'base';
     const provenance = {};
     for (const key of ['company', 'role']) {
@@ -924,8 +902,8 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     }
     const input = structuredClone({ candidateId: candidateId(), profile: profile(),
       job: { company: tailor ? q('#job-company').value.trim() : 'Base resume',
-        role: tailor ? q('#job-title').value.trim() || profile().role : profile().role, url, tabId: currentTabId, description, provenance,
-        ...(tailor?{...capturedJobDetails(draft),salary:draft.salary.trim()}: {}), ...(sourceUrl ? {sourceUrl} : {}) }, tailor,
+        role: tailor ? q('#job-title').value.trim() : profile().role, url, tabId: currentTabId, description, provenance,
+        ...(tailor?{...capturedJobDetails({...draft,applicationUrl:applyUrl || jobUrl}),salary:draft.salary.trim()}: {}), ...(sourceUrl ? {sourceUrl} : {}) }, tailor,
       resumeTemplate: q('#resume-template').value, promptTemplate, prompt: prompts[promptTemplate].text });
     await saveRequest(input, { checkExisting: q('#check-existing-jobs').checked, checkExistingUrl: Boolean(sourceUrl) });
   }, 'add'); });
@@ -940,7 +918,7 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
       await queue.completeCapture(options.captureJobId,input);
     } else await queue.add(input, options);
     clearPreview(); renderQueue();
-    if (q('#chat-view').hidden) showStudio('results');
+    showStudio('results');
     status('Job saved to the queue.');
   }
 
@@ -967,26 +945,16 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   });
   q('#generate-all-resumes').addEventListener('click', () => {
     void perform(async () => {
+      if (!batchState?.active && !await requireResumeFolderAccess()) return;
       const reply = await chrome.runtime.sendMessage(batchState?.active ? { type: 'generation.batch-stop' } : { type: 'generation.batch-start', candidateId: candidateId(), provider: getChatProvider() });
       if (!reply?.ok) { showNotice('Resume queue needs attention', reply?.error || 'Could not start queued resumes.'); return; }
       batchState = (await chrome.storage.local.get(batchKey))[batchKey]; renderQueue();
     }, 'batch');
   });
-  function stopBatchFromOverlay() {
-    if (!batchState?.active) return;
-    void perform(async () => {
-      const reply = await chrome.runtime.sendMessage({type:'generation.batch-stop'});
-      if (!reply?.ok) { showNotice('Could not stop the queue',reply?.error || 'Try clicking again.'); return; }
-      batchState = (await chrome.storage.local.get(batchKey))[batchKey]; renderQueue();
-      status('Stopped starting jobs. Active jobs can finish. Remaining jobs stay queued.');
-    },'batch-stop');
-  }
-  q('#batch-overlay-stop').addEventListener('click',stopBatchFromOverlay);
-  q('#batch-overlay').addEventListener('cancel',event=>{event.preventDefault();stopBatchFromOverlay();});
-  for (const id of ['view-queue', 'open-queue']) document.getElementById(id).addEventListener('click', () => showStudio('results'));
+  q('#view-queue').addEventListener('click', () => showStudio('results'));
   q('#request-open-chat').addEventListener('click', () => {
     const request = requests.find(item => item.id === detailRequestId && item.input.candidateId === candidateId());
-    const url = requestChatUrl(request);
+    const url = savedChatUrl(generations.forJob(request?.id)?.url) || requestChatUrl(request);
     if (!url) return;
     q('#request-dialog').close(); showChat(url);
   });
@@ -1015,9 +983,15 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
     if (q('dialog[open]')) { showNotice('Manual retrieval', 'Close the current dialog, then choose Manual retrieval on this job.'); return; }
     manualRetrieval.open(jobId,{run:generated,selectedModules:generated?undefined:newGenerationSettings(request,generationSettings).selectedModules});
   }
+  const announcedDuplicates = new Set();
   const unsubscribeRuns = generations.subscribe(runs => {
     renderQueue();
-    if(detailRequestId&&q('#request-dialog')?.open){const request=requests.find(item=>item.id===detailRequestId);if(request)renderRetrievalStatus(request);}
+    for (const run of runs) {
+      if (!run.downloads?.duplicateCompany || announcedDuplicates.has(run.id)) continue;
+      announcedDuplicates.add(run.id);
+      showNotice(`Already applied on ${run.downloads.duplicateCompany}`, 'The resume was saved and the job was removed from the queue.');
+    }
+    if(detailRequestId&&q('#request-dialog')?.open){const request=requests.find(item=>item.id===detailRequestId);if(request)renderSource(request);}
     for (const run of runs) if (awaitingReview.has(run.jobId) && ['complete', 'invalid'].includes(run.phase)) {
       awaitingReview.delete(run.jobId);
       void readDocumentDeliverySettings(chrome, run.documentSettings).then(settings => {
@@ -1041,11 +1015,19 @@ export function createStudio({ openDialog, showStudio, showChat, syncChat = asyn
   window.addEventListener('pagehide', () => { clearTimeout(noticeTimer);chrome.tabs.onRemoved.removeListener(releaseTabDraft); chrome.storage.onChanged.removeListener(duplicateOptionChanged); chrome.storage.onChanged.removeListener(batchChanged); }, { once: true });
   renderQueue(); renderTemplate();
   return { ready, updateTabs, tabError, readPage,
-    updateApplicationSession(run){const value=run?{id:run.id,jobId:run.jobId,tabId:run.tabId,phase:run.phase,listingUrl:run.listingUrl,applicationUrl:run.applicationUrl,visitedUrls:run.visitedUrls}:null,signature=JSON.stringify(value);if(signature!==applicationSessionSignature){applicationSessionSignature=signature;applicationSession=value;renderQueue();}},
+    updateApplicationSession(run, related = []) {
+      const value = applicationSessionDetails(run);
+      const sessions = [value, ...related.map(applicationSessionDetails)];
+      const signature = JSON.stringify(sessions);
+      if (signature === applicationSessionSignature) return;
+      applicationSessionSignature = signature;
+      applicationSession = value;
+      applicationSessions = sessions.filter(Boolean);
+      renderQueue();
+    },
     selectJob(id){applyJobs.select(id);}, selectedJob(){return applyJobs.selected();},
     viewState(){return {jobId:applyJobs.selected()?.id||null,search:q('#queue-search').value,filter:queueFilter,pageUrl:currentTabUrl};},
     restoreViewState(saved){queueSearch=typeof saved.search==='string'?saved.search.slice(0,500).trim().toLocaleLowerCase():'';queueFilter=['all','queued','ready','attention'].includes(saved.filter)?saved.filter:'all';q('#queue-search').value=typeof saved.search==='string'?saved.search.slice(0,500):'';q('#queue-filter').value=queueFilter;renderQueue();if(typeof saved.jobId==='string'&&(!saved.pageUrl||sameApplicationUrl(saved.pageUrl,currentTabUrl)))applyJobs.select(saved.jobId);},
-    prepareApplyChat(){return syncApplyChat(applyJobs.selected(), {preload:true});},
     applyChatUrl(){const selected=applyJobs.selected();return selected&&(generations.forJob(selected.id)?.url||requestChatUrl(selected));},
     chatError(message) { status(message); showNotice('Chat could not open', message); }
   };

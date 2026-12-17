@@ -1,4 +1,5 @@
-import {linkedConversationUrl} from '../../platform/provider-chat/sidebar-protocol.mjs';
+import {savedChatUrl,chatProviderForUrl} from '../../platform/provider-chat/saved-chat.mjs';
+import {openRegisteredConversationTab,openUnregisteredConversationTab} from '../../platform/provider-chat/ai-tabs.mjs';
 import {createQuestionAnswerChat,answerBatchPrompt} from '../../modules/answer-drafting/question-answer-chat.js';
 import {savedPDFPreview} from '../../modules/document-delivery/saved-pdf-preview.mjs';
 import {exportDocuments} from '../../modules/document-delivery/document-export.mjs';
@@ -53,10 +54,10 @@ export function configureApplyTools({browser,isUI,authorizeUI,dispatch,store,rea
       const instructions=(current.candidate?.document?.customPromptInstructions||[]).map(item=>[item.title,item.text].filter(value=>typeof value==='string'&&value.trim()).join('\n')).filter(Boolean).join('\n\n');
       return answerChat.start({...job,input:{...job.input,autofillInstructions:instructions}},payload.fields,payload.windowId,payload.conversationUrl||job.manualChatUrl||job.sourceChatUrl);
     }
-    const url=linkedConversationUrl(payload.conversationUrl)||linkedConversationUrl(job.manualChatUrl)||linkedConversationUrl(job.sourceChatUrl)||'https://chatgpt.com/';
-    const tabs=await browser.tabs.query({windowId:payload.windowId}),existing=tabs.find(tab=>tab.url===url);
-    const tab=existing?await browser.tabs.update(existing.id,{active:true}):await browser.tabs.create({windowId:payload.windowId,url,active:true});
-    await browser.windows.update?.(tab.windowId,{focused:true});
+    const url=savedChatUrl(payload.conversationUrl)||savedChatUrl(job.manualChatUrl)||savedChatUrl(job.sourceChatUrl);
+    if(!url)throw Error('This job has no saved AI conversation.');
+    const open = payload.registered === true ? openRegisteredConversationTab : openUnregisteredConversationTab;
+    const tab=await open(chatProviderForUrl(url),{url,browser,windowId:payload.windowId});
     return {opened:true,tabId:tab.id};
   }
   browser.runtime.onMessage.addListener((message,sender,respond)=>{

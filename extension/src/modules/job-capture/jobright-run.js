@@ -57,6 +57,7 @@ export async function runJobright({ page, lookup, save, resolve, open, notify, s
       if (openError) report(`${company} — the application tab could not open. ${openError.message}`, 'warning');
     } catch (error) {
       if (signal.aborted) return;
+      if (error?.code === 'CANDIDATE_REQUIRED') throw error;
       totals.attention++;
       report(saved ? `${company} is saved. Jobright status needs attention. ${error.message}` :
         `${company || 'Jobright listing'} — ${error.message}`, 'warning');

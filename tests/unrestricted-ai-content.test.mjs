@@ -18,7 +18,7 @@ test('manual resume imports accept all edited content without comparing it to th
 });
 
 test('automatic and full manual retrieval accept edited resume, application URL and salary text',()=>{
-  const document={job:{company:'Updated target',title:'Technical Writer',applyUrl:'https://updated.example/application',description:'Updated listing text.',salary:{min:72000,max:108000,currency:'USD',period:'year',sourceText:'Updated compensation wording.'}},resume,coverLetter:'Edited cover letter.'};
+  const document={job:{company:'Updated target',title:'Technical Writer',applyUrl:'https://updated.example/application',description:'Updated listing text.',salary:{min:72000,max:108000,currency:'USD',period:'year',sourceText:'Updated compensation wording.'}},resume,coverLetter:'Edited cover letter.',salary:'$85,000 - $95,000 annually'};
   const result=validateGeneration(JSON.stringify(document),request,'run','combined-json',{selectedModules:['job','resume','coverLetter']},{contractVersion:DOCUMENT_CONTRACT_VERSION});
   assert.deepEqual(result.document,document);assert.equal(result.job.url,document.job.applyUrl);assert.equal(result.job.salaryEvidence,'Updated compensation wording.');
   assert.deepEqual(result.resume.skills,resume.skills);assert.equal(result.resume.experience[0].title,'Senior Technical Writer');

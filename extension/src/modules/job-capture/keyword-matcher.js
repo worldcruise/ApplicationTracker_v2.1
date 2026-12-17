@@ -14,7 +14,7 @@
   const defaults = Object.freeze({
     yellow: Object.freeze(['travel', 'staff', 'architect', 'relocation']),
     green: Object.freeze(['remote']),
-    red: Object.freeze(['onsite', 'on-site', 'certification', 'license', 'volunteer', 'intern', 'hybrid'])
+    red: Object.freeze(['onsite', 'on-site', 'certification', 'license', 'volunteer', 'internship', 'hybrid', 'principal', 'director', 'manager'])
   });
   const validColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
   function words(values, caseSensitive) {

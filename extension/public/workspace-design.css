@@ -49,9 +49,6 @@
 .web-app-scroll { min-width:0; }
 .workspace-topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 24px; background:var(--color-surface); border-bottom:1px solid var(--color-line); z-index:44; }
 .resume-studio-topbar { flex:none; justify-content:flex-end; }
-.workspace-breadcrumb { display:flex; align-items:center; gap:10px; font-size:12px; color:var(--color-muted); }
-.workspace-breadcrumb a { color:inherit; text-decoration:none; }
-.workspace-breadcrumb [aria-current] { color:var(--color-ink); font-weight:600; }
 .workspace-topbar-actions { display:flex; align-items:center; gap:12px; }
 .workspace-topbar-actions .workspace-profile-avatar { text-decoration:none; }
 .autofill-web-brand > img,.rd-logo img,.inline-launcher img { object-fit:contain; }
@@ -211,12 +208,10 @@ button.workspace-alarm:hover,button.workspace-alarm[aria-expanded=true] { backgr
 }
 @media(max-width:999px) {
   .workspace-topbar { padding:10px 14px; }
-  .workspace-breadcrumb { font-size:11px; gap:6px; }
   .workspace-topbar-actions { gap:6px; }
 }
 @media(max-width:500px) {
   .applications-page[data-record-layout=cards] tbody,.meeting-alert-list { grid-template-columns:minmax(0,1fr); }
-  .workspace-breadcrumb > span:last-child:not([aria-current]) { display:none; }
 }
 :root:not([data-theme="dark"]) { --color-ink:#202331; --color-muted:#696f80; --color-line:#e9ebf0; --color-canvas:#f7f8fa; --color-accent:#6550ce; --color-accent-soft:#f0edfc; --color-accent-solid:#6550ce; --color-accent-hover:#5641bd; --color-accent-pressed:#4834a5; --color-button-fill:#f3f4f7; --color-button-border:#d5d8e2; --reference-dashboard-bg:#f7f8fa; }
 .workspace-count { display:inline-flex; align-items:center; justify-content:center; min-width:23px; padding:1px 6px; border-radius:6px; background:var(--color-button-fill); color:var(--color-muted); font-size:11px; font-weight:650; font-variant-numeric:tabular-nums; }
@@ -292,7 +287,7 @@ html[data-theme] #at-reference-dock .rd-stat-resume svg { color:var(--color-dang
 .web-queue .jr-record-table .jr-updated { max-width:none; }
 #job-records-design[data-layout=list] .jr-record-table .jr-record-actions { display:flex; flex-wrap:nowrap; justify-content:flex-start; gap:6px; }
 #job-records-design[data-layout=list] .jr-record-table .jr-button { display:inline-flex; flex-direction:row; align-items:center; justify-content:center; gap:5px; width:auto; min-height:30px; padding:5px 8px; font-size:11px; white-space:nowrap; }
-@media(max-width:700px) { .workspace-breadcrumb { min-width:0; flex-wrap:wrap; } .workspace-topbar-actions { flex-shrink:0; } }
+@media(max-width:700px) { .workspace-topbar-actions { flex-shrink:0; } }
 
 .record-delete-dialog { position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(980px,calc(100vw - 28px)); max-height:88dvh; overflow:auto; padding:22px; border:1px solid var(--color-line); border-radius:14px; color:var(--color-ink); background:var(--color-surface); box-shadow:0 20px 70px #17203333; font:13px/1.5 system-ui,sans-serif; }
 .record-delete-dialog::backdrop { background:#17203366; }
@@ -359,7 +354,6 @@ html[data-theme] #at-reference-dock .rd-stat-resume svg { color:var(--color-dang
 #at-reference-dock #job-records-design[data-dock-section=apply] .jr-body { padding:0 var(--dock-gutter,13px) 12px; }
 #at-reference-dock .dock-ai-apply { display:flex;flex-direction:column;height:calc(100dvh - 64px);min-height:360px; }
 #at-reference-dock .dock-ai-apply[hidden] { display:none; }
-#at-reference-dock .dock-ai-apply .dock-workspace-header { flex:none;padding-top:10px;padding-bottom:10px; }
 #at-reference-dock .dock-ai-apply-frame { display:block;width:100%;flex:1;min-height:0;border:0;background:var(--rd-panel); }
 #at-reference-dock .dock-ai-apply-status { margin:8px 13px;font-size:12px;color:var(--rd-muted); }
 #at-reference-dock .dock-ai-apply-retry { align-self:flex-start;margin:0 13px 10px;padding:6px 12px;border:1px solid var(--rd-purple);border-radius:6px;background:transparent;color:var(--rd-purple);cursor:pointer; }

@@ -6,11 +6,12 @@ export async function createNativePanelClient(chromeBrowser=chrome){
   const initialWindow=await chromeBrowser.windows.getCurrent();
   async function call(action,envelope){
     const reply=await withRequestDeadline(chromeBrowser.runtime.sendMessage({type:'native-panel:request',action,envelope,windowId:initialWindow.id}));
-    if(!reply?.ok)throw Error(reply?.error?.message||'The native side panel could not connect. Reopen it from Chrome’s toolbar.');return reply.result;
+    if(!reply?.ok)throw Object.assign(Error(reply?.error?.message||'The native side panel could not connect. Reopen it from Chrome’s toolbar.'),{code:reply?.error?.code});return reply.result;
   }
   const context=await call('context'),windowId=context.windowId;
   const browser={...chromeBrowser,
-    runtime:{getURL:path=>chromeBrowser.runtime.getURL(path),sendMessage:envelope=>call('request',envelope)},
+    runtime:{getURL:path=>chromeBrowser.runtime.getURL(path),sendMessage:envelope=>['generation.tab-counts','generation.manage-tabs'].includes(envelope?.type)
+      ? chromeBrowser.runtime.sendMessage(envelope) : call('request',envelope)},
     windows:{getCurrent:async()=>({id:windowId})},
     tabs:{query:options=>chromeBrowser.tabs.query({...options,windowId}),create:options=>chromeBrowser.tabs.create({...options,windowId}),
       onActivated:chromeBrowser.tabs.onActivated,onUpdated:chromeBrowser.tabs.onUpdated,

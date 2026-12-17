@@ -17,7 +17,7 @@ for(let mask=1;mask<8;mask++)test(`generation selection ${mask}: document prompt
   const selectedModules=labels.filter((_,index)=>mask&(1<<index));
   const settings=selectedDocumentSettings(null,{selectedModules,formats:['json']});
   selectedModules.push('changed-after-snapshot');
-  const expected=Object.fromEntries(settings.selectedModules.map(key=>[key,sample[key]]));
+  const expected={...Object.fromEntries(settings.selectedModules.map(key=>[key,sample[key]])),salary:sample.salary};
   const promptModules=settings.selectedModules.filter(key=>key!=='job');
   if(!promptModules.length)promptModules.push('resume');
   const prompt=generationPrompt(job,'run',settings,{jdAnalysis:'JD_TEMPLATE',coverLetter:'LETTER_TEMPLATE'});
@@ -33,18 +33,19 @@ for(let mask=1;mask<8;mask++)test(`generation selection ${mask}: document prompt
   assert.equal(prompt,instructions,'AI sends exactly the combined prompt without a prefixed payload');
   const tasks=[['job','Task 1 (JD)'],['resume','Task 2 (Resume)'],['coverLetter','Task 3 (Cover letter)']];
   for(const [key,title] of tasks)assert.equal(instructions.includes(title),promptModules.includes(key));
-  assert.equal((instructions.match(/Task [123] \(/g)||[]).length,promptModules.length);
+  assert.match(instructions,/Task 4 \(Salary\)/);
+  assert.equal((instructions.match(/Task [1234] \(/g)||[]).length,promptModules.length+1);
   const validate=value=>validateGeneration(JSON.stringify(value),job,'run','combined-json',settings,{contractVersion:DOCUMENT_CONTRACT_VERSION});
   const result=validate(expected);
   assert.deepEqual(validateGeneration('```json\n'+JSON.stringify(expected)+'\n```',job,'run','combined-json',settings,{contractVersion:DOCUMENT_CONTRACT_VERSION}).document,expected,'The single code block is accepted');
-  assert.deepEqual(Object.keys(result.document),settings.selectedModules);
+  assert.deepEqual(Object.keys(result.document),[...settings.selectedModules,'salary']);
   for(const key of settings.selectedModules){const missing={...expected};delete missing[key];assert.throws(()=>validate(missing),/is missing/);}
   assert.throws(()=>validate({...expected,requestId:'job'}),/Unexpected output section/);
   const output=await exportDocuments({id:'run',jobId:'job',job,phase:'complete',outputFormat:'combined-json',documentSettings:settings,result});
   assert.deepEqual(output.errors,[]);assert.equal(output.files.length,1);
   assert.deepEqual(JSON.parse(output.files[0].previewText),expected);
 });
-function expectedStructure(keys){const defaults=finalDocumentStructure();return Object.fromEntries(keys.map(key=>[key,defaults[key]]));}
+function expectedStructure(keys){const defaults=finalDocumentStructure();return {...Object.fromEntries(keys.map(key=>[key,defaults[key]])),salary:defaults.salary};}
 test('instruction defaults migrate without replacing custom instructions; task/output assembly stays complete',()=>{
   const oldInstruction='You are a **Resume Strategist & Career Development Specialist**. Do the following task exactly.\n\n{{tasks}}\n\n==========\nfinal output\n{{final_output}}\n==========\n{{job_description}}';
   assert.equal(normalizeWritingPrompts({instruction:oldInstruction}).instruction,DEFAULT_WRITING_PROMPTS.instruction);
@@ -65,6 +66,13 @@ test('empty selections and missing snapshots are rejected; rejection is not part
   const settings=selectedDocumentSettings(null,{selectedModules:['resume']});
   assert.throws(()=>validateGeneration('{"rejection":{"reason":"Required license is absent"}}',job,'run','combined-json',settings,{contractVersion:4}),error=>error.code==='APPLICATION_REJECTED');
   assert.throws(()=>validateGeneration('{"resume":{}}',job,'run','combined-json',settings,{contractVersion:4}),/resume must contain exactly/);
+});
+
+test('saved version 5 resume replies with an empty summary still validate',()=>{
+  const value={resume:sample.resume};
+  const result=validateGeneration(JSON.stringify(value),job,'run','combined-json',{selectedModules:['resume']},{contractVersion:5});
+  assert.deepEqual(result.document,value);
+  assert.equal(result.resume.summary,'');
 });
 test('chat capture recognizes JD-only, letter-only and rejection replies without request metadata',async()=>{
   const context=vm.createContext({});

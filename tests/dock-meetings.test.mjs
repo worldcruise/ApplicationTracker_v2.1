@@ -13,12 +13,13 @@ async function until(read){for(let i=0;i<150;i++){if(read())return;await delay(1
 function fixture(t){
   const page=new Window({url:'https://example.test/job'}),host=page.document.createElement('div');page.document.body.append(host);
   const changed=event(),samples=createMeetingSamples(),tabs=[];
-  const browser={sampleData:{enabled:true},runtime:{getURL:path=>`chrome-extension://test/${path}`,sendMessage:async()=>({ok:true,result:{candidate:null,candidates:[]}})},windows:{getCurrent:async()=>({id:41})},tabs:{query:async()=>[],create:async input=>{tabs.push(input);return{id:5,...input};}},storage:{local:memoryStorage({appliedList:samples,'meeting-mock-cards:version':6,'meeting-timezone:v1':'UTC',appliedList:samples},changed,'local'),session:memoryStorage(),onChanged:changed}};
+  const browser={sampleData:{enabled:true},runtime:{getURL:path=>`chrome-extension://test/${path}`,sendMessage:async()=>({ok:true,result:{candidate:{id:'candidate-1'}}})},windows:{getCurrent:async()=>({id:41})},tabs:{query:async()=>[],create:async input=>{tabs.push(input);return{id:5,...input};}},storage:{local:memoryStorage({appliedList:samples,'meeting-mock-cards:version':6,'meeting-timezone:v1':'UTC',appliedList:samples},changed,'local'),session:memoryStorage(),onChanged:changed}};
   t.after(()=>page.happyDOM.abort());return{page,host,browser,samples,tabs,q:selector=>host.querySelector(selector)};
 }
 
 test('the meetings view renders its shared column with working details and Back',async t=>{
   const f=fixture(t),dock=mountDockDashboard(f.host,{browser:f.browser});t.after(()=>dock.close());
+  await dock.ready;
   const opening=dock.showMeetings();
   assert.equal(f.q('.rd-main').hidden,true,'switch immediately without waiting for a request');
   await opening;

@@ -20,7 +20,7 @@ for(const [sourceUrl, method] of [
   const hiringCafe=sourceUrl.includes('hiring.cafe'),applicationUrl='https://employer.test/apply';
   const jobright=sourceUrl.startsWith('https://jobright.ai/');
   const expectedSource=jobright?sourceUrl.split('?')[0]:hiringCafe?sourceUrl:undefined;
-  const details={salary:'USD 100,000 per year',employmentType:'Full-time'};
+  const details={salary:'USD 100,000 per year'};
   const fields={company:'Employer',role:'Engineer',url:jobright?applicationUrl:sourceUrl,description:'Build reliable systems.',
     ...details,applicationUrl:hiringCafe||jobright?applicationUrl:''};
   const browser={...app.browser,permissions:{request:async()=>true},tabs:{...app.browser.tabs,onUpdated:event(),onRemoved:event(),get:async()=>({id:7,url:sourceUrl})},runtime:{...app.browser.runtime,sendMessage:async message=>message.type==='job.extract'?{ok:true,requestId:message.requestId,fields,...(jobright?{pageUrl:sourceUrl}:{}),cleanupEvidence:{context:'Original listing context'}}:{ok:true}}};
@@ -36,7 +36,7 @@ for(const [sourceUrl, method] of [
   if(method==='manual') {
     for(const [selector, value] of [
       ['#job-company',fields.company], ['#job-title',fields.role], ['#job-description',fields.description],
-      ['#job-application-url',applicationUrl], ['#job-salary',details.salary], ['#job-employment-type',details.employmentType],
+      ['#job-application-url',applicationUrl], ['#job-salary',details.salary],
     ]) win.document.querySelector(selector).value=value;
     win.document.querySelector('#add-request').click();
   } else win.document.querySelector('#capture-current-job').click();
@@ -61,6 +61,18 @@ for(const [sourceUrl, method] of [
     const jobId=new URL(expectedSource).pathname.split('/').at(-1);
     assert.deepEqual(await app.request('JOBRIGHT_CHECK_COMPANY',{jobId,company:'Renamed Employer'}),{status:'duplicate'});
   }
+  if (sourceUrl === 'https://employer.test/job') {
+    const targetUrl = 'https://employer.test/application/step-1';
+    const run = { tabId: 7, phase: 'questions', listingUrl: sourceUrl, targetUrl, visitedUrls: [sourceUrl, targetUrl] };
+    studio.updateApplicationSession(run);
+    studio.updateTabs({count:1,index:1,tabId:7,url:'https://employer.test/application/step-2',busy:false});
+    assert.equal(captureButton.hidden, true);
+    assert.equal(captureButton.disabled, true);
+    studio.updateApplicationSession(null, [{ ...run, phase: 'submitted' }]);
+    studio.updateTabs({count:1,index:1,tabId:7,url:'https://employer.test/thank-you',busy:false});
+    assert.equal(captureButton.hidden, true);
+    assert.equal(captureButton.disabled, true);
+  }
   const nextTab = {count:1,index:1,tabId:7,url:'https://employer.test/another-job'};
   studio.updateTabs({...nextTab,busy:true});
   assert.equal(captureButton.disabled,true);
@@ -68,7 +80,6 @@ for(const [sourceUrl, method] of [
   studio.updateTabs({...nextTab,busy:false});
   assert.equal(captureButton.disabled,false);
   assert.equal(captureButton.getAttribute('aria-busy'),'false');
-  assert.equal(win.document.querySelector('#job-employment-type').value,'');
 
   const submitted=await app.request('DOCK_RECORDS_TRACK_SUBMISSION',{
     candidateId:record.input.candidateId,metadata:{jobLink:applicationUrl,jobTitle:fields.role,companyName:fields.company},

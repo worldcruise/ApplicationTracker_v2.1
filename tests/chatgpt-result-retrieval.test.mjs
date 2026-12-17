@@ -6,7 +6,7 @@ import {validateGeneration} from '#runtime/ai-apply/src/generation-data.mjs';
 import {DOCUMENT_CONTRACT_VERSION} from '#runtime/ai-apply/src/document-contract.mjs';
 
 const job={id:'job',input:{prompt:'My resume template',profile:{name:'Candidate'},job:{company:'Employer',role:'Engineer',url:'https://example.test/job',description:'Build reliable services.'}}};
-const result={job:{company:'Employer',title:'Engineer',applyUrl:'https://example.test/job',description:'Build reliable services.',salary:{min:0,max:0,currency:'USD',period:'year',sourceText:''}}};
+const result={job:{company:'Employer',title:'Engineer',applyUrl:'https://example.test/job',description:'Build reliable services.',salary:{min:0,max:0,currency:'USD',period:'year',sourceText:''}},salary:'$120,000 - $130,000 annually'};
 
 async function fixture(t){
   const win=new Window({url:'https://chatgpt.com/c/current'});t.after(()=>win.happyDOM.abort());

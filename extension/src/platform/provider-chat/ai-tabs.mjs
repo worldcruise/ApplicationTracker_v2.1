@@ -1,7 +1,11 @@
 import { providerHome, providerUrl, runningPhases } from '../../modules/document-generation/generation-data.mjs';
 
 export const tabUrl = tab => tab.pendingUrl || tab.url;
+export const generationTabKey = id => `document-generation-tab:${id}`;
+export const managedAiTabKey = id => `managed-ai-tab:${id}`;
 export const chatGPTReplyTimeout = 15 * 60_000;
+export const reservedGeneration = run => [...runningPhases, 'validating'].includes(run.phase) ||
+  run.downloads?.tabReset === 'pending' || run.downloads?.resetAfterDelivery && ['pending', 'starting', 'downloading'].includes(run.downloads.state);
 const chatGPTPageScript = 'ai-apply/src/chatgpt-page-dom.js';
 export const tabDocument = (tabId, documentId) => documentId ? { tabId, documentIds: [documentId] } : { tabId, frameIds: [0] };
 export const providerAdapterScripts = provider => [
@@ -22,13 +26,16 @@ export async function selectChatGPTTab(browser, select) {
   finally { if (selectingChatGPT.get(browser) === pending) selectingChatGPT.delete(browser); }
 }
 
-export async function chatGPTReservations(browser, generations, exceptId) {
-  const batches = Object.entries(await browser.storage.session.get(null))
-    .filter(([key, run]) => key.startsWith('apply-answer-batch:v1:') && run?.provider === 'chatgpt' &&
-      ['sending', 'waiting'].includes(run.phase) && Date.now() - run.createdAt < chatGPTReplyTimeout)
+export function activeAnswerBatches(session, provider) {
+  const timeout = provider === 'chatgpt' ? chatGPTReplyTimeout : 5 * 60_000;
+  return Object.entries(session).filter(([key, run]) => key.startsWith('apply-answer-batch:v1:') &&
+    run?.provider === provider && ['sending', 'waiting'].includes(run.phase) && Date.now() - run.createdAt < timeout)
     .map(([, run]) => run);
-  const active = [...generations.filter(run => run.provider === 'chatgpt' &&
-    [...runningPhases, 'validating'].includes(run.phase)), ...batches]
+}
+
+export async function chatGPTReservations(browser, generations, exceptId) {
+  const batches = activeAnswerBatches(await browser.storage.session.get(null), 'chatgpt');
+  const active = [...generations.filter(run => run.provider === 'chatgpt' && reservedGeneration(run)), ...batches]
     .filter(run => run.id !== exceptId && Number.isInteger(run.tabId));
   return {
     tabs: new Set(active.map(run => run.tabId)),
@@ -36,11 +43,11 @@ export async function chatGPTReservations(browser, generations, exceptId) {
   };
 }
 
-function eligibleUrl(value, provider) {
+function eligibleUrl(value, provider, includeLogin = false) {
   try {
     const url = new URL(value), home = providerHome(provider);
     return Boolean(home && url.origin === new URL(home).origin && !url.username && !url.password &&
-      !/^\/(?:auth|login|sign_in)(?:\/|$)/i.test(url.pathname));
+      (includeLogin || !/^\/(?:auth|login|sign_in)(?:\/|$)/i.test(url.pathname)));
   } catch { return false; }
 }
 
@@ -54,17 +61,28 @@ export async function providerTabs(provider, browser = chrome, windowId) {
       (b.lastAccessed || 0) - (a.lastAccessed || 0) || b.id - a.id);
 }
 
-// This function is serialized into the top frame. Keep it self-contained and
-// read-only: no text is returned, and no clicking, focus changes, or generation
-// injection occurs. DeepSeek draft detection returns only an eligibility flag.
-export function providerTabState(provider, expectedOrigin, allowDraft = false) {
+// This function is serialized into the top frame. It returns readiness flags
+// and can clear the composer when the caller requests it for a registered tab.
+export function providerTabState(provider, expectedOrigin, allowDraft = false, clearDraft = false) {
   const url = location.origin + location.pathname;
   if (window !== window.top || location.origin !== expectedOrigin || document.readyState === 'loading') return { ready: false, busy: false, url };
+  function clearEditor(editor) {
+    if (editor instanceof HTMLTextAreaElement) {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(editor, '');
+    } else if (editor.isContentEditable) {
+      editor.textContent = '';
+    } else {
+      return;
+    }
+    editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+  }
   if (provider === 'chatgpt') {
     const page = globalThis.AiAgentChatGPTDOM;
     if (!page) return { ready: false, busy: false, url };
     const editor = page.composer(), root = page.main(editor), accessGate = page.accessGate();
-    const busy = page.busy(root, editor), hasDraft = page.hasDraft(editor), hasAttachments = page.hasAttachments(editor);
+    const busy = page.busy(root, editor), hasAttachments = page.hasAttachments(editor);
+    if (clearDraft && editor && !accessGate && !busy && !hasAttachments && page.hasDraft(editor)) clearEditor(editor);
+    const hasDraft = page.hasDraft(page.composer());
     return { ready: Boolean(editor && !accessGate && !busy && !hasAttachments && (allowDraft || !hasDraft)),
       busy, hasDraft, hasAttachments, accessGate, url };
   }
@@ -107,17 +125,19 @@ export function providerTabState(provider, expectedOrigin, allowDraft = false) {
         [...node.querySelectorAll('textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')]).filter(writable));
     if (editors.size === 1) {
       const editor = [...editors][0];
-      // Preserve unsent text and uploads when choosing a tab for a new job.
+      // Keep uploads out of automatic prompts even when draft replacement is allowed.
       const attachmentScope = document;
-      if (String(editor.value || editor.textContent || '').replace(/[\u200b\ufeff]/g, '').trim() ||
-        attachmentScope?.querySelector('[data-testid="file-thumbnail"], [data-testid="attachment-preview"], [data-testid="attachment"], [data-testid="file-preview"], [data-file-id], [data-state="uploading"]')) return { ready: false, busy: false, url };
+      const hasDraft = () => Boolean(String(editor.value || editor.textContent || '').replace(/[\u200b\ufeff]/g, '').trim());
+      if (attachmentScope?.querySelector('[data-testid="file-thumbnail"], [data-testid="attachment-preview"], [data-testid="attachment"], [data-testid="file-preview"], [data-file-id], [data-state="uploading"]')) return { ready: false, busy: false, url };
+      if (clearDraft && hasDraft()) clearEditor(editor);
+      if (!allowDraft && hasDraft()) return { ready: false, busy: false, url };
       return { ready: true, busy: false, url };
     }
   }
   return { ready: false, busy: false, url };
 }
 
-export async function inspectProviderTab(tab, provider, browser = chrome, {allowDraft = false} = {}) {
+export async function inspectProviderTab(tab, provider, browser = chrome, {allowDraft = false, clearDraft = false} = {}) {
   if (!Number.isInteger(tab?.id) || !eligibleUrl(tabUrl(tab), provider) ||
       tab.status === 'loading' || tab.pendingUrl || tab.discarded || tab.frozen) return unavailable();
   let timer;
@@ -131,7 +151,7 @@ export async function inspectProviderTab(tab, provider, browser = chrome, {allow
       }) : null;
       const documentId = page?.[0]?.documentId;
       const result = await browser.scripting.executeScript({ target: tabDocument(tab.id, documentId),
-        func: providerTabState, args: [provider, new URL(providerHome(provider)).origin, allowDraft] });
+        func: providerTabState, args: [provider, new URL(providerHome(provider)).origin, allowDraft, clearDraft] });
       const state = result?.[0]?.result;
       const after = await browser.tabs.get(tab.id);
       if (!state || after.status === 'loading' || after.pendingUrl || after.url !== before.url ||
@@ -143,6 +163,34 @@ export async function inspectProviderTab(tab, provider, browser = chrome, {allow
     // An unresponsive page must not stall selection of later open chats.
     return await Promise.race([inspect(), new Promise(resolve => { timer = setTimeout(() => resolve(unavailable()), 2000); })]);
   } finally { clearTimeout(timer); }
+}
+
+export async function readAiTabCounts(browser, runs, selectedProvider) {
+  const providers = selectedProvider ? [selectedProvider] : ['chatgpt', 'deepseek'];
+  const [tabs, session] = await Promise.all([browser.tabs.query({}), browser.storage.session.get(null)]);
+  const active = new Map(runs.filter(run => Number.isInteger(run.tabId) && reservedGeneration(run)).map(run => [run.tabId, run]));
+  const questionTabs = new Set(providers.flatMap(provider => activeAnswerBatches(session, provider)).map(run => run.tabId));
+  const aiTabs = tabs.flatMap(tab => {
+    const provider = providers.find(name => eligibleUrl(tabUrl(tab), name, true));
+    return provider && Number.isInteger(tab.id) && (!selectedProvider || session[managedAiTabKey(tab.id)] === provider) ? [{ tab, provider }] : [];
+  });
+
+  const states = await Promise.all(aiTabs.map(async ({ tab, provider }) => {
+    const run = active.get(tab.id);
+    const trackingReply = run?.provider === provider && ['sending', 'submitted', 'generating'].includes(run.phase) &&
+      session[generationTabKey(tab.id)] === run.id && !tab.pendingUrl &&
+      (!run.url || providerUrl(tab.url, provider, true) === run.url);
+    if (trackingReply) return 'generating';
+    const clearDraft = session[managedAiTabKey(tab.id)] === provider && !active.has(tab.id) && !questionTabs.has(tab.id);
+    const state = await inspectProviderTab(tab, provider, browser, {clearDraft});
+    if (state.busy) return 'generating';
+    return state.ready && !active.has(tab.id) && !questionTabs.has(tab.id) ? 'idle' : null;
+  }));
+  return {
+    opened: aiTabs.length,
+    generating: states.filter(state => state === 'generating').length,
+    idle: states.filter(state => state === 'idle').length,
+  };
 }
 
 export async function firstIdleProviderTab(provider, { browser = chrome, excludeTabIds = [], excludeDocumentIds = [], allowDraft = false, windowId, tabs } = {}) {
@@ -196,4 +244,38 @@ export async function openProviderTab(provider, { url = null, browser = chrome, 
     // still focuses the tab, while background callers never steal focus.
     return focus ? await focusProviderTab(tab, browser) : tab;
   } finally { if (pending.get(key) === operation) pending.delete(key); }
+}
+
+// Opening a saved chat for review must not take over a tab reserved for
+// automatic generation. Reuse the exact unregistered chat when it is open;
+// otherwise navigate an idle unregistered provider tab or open a new one.
+export async function openUnregisteredConversationTab(provider, { url, browser = chrome, windowId } = {}) {
+  return openConversationInTabPool(provider, {url, browser, windowId, registered: false});
+}
+
+export async function openRegisteredConversationTab(provider, { url, browser = chrome, windowId } = {}) {
+  return openConversationInTabPool(provider, {url, browser, windowId, registered: true});
+}
+
+async function openConversationInTabPool(provider, {url, browser, windowId, registered}) {
+  const saved = providerUrl(url, provider, true);
+  if (!saved) throw new Error('This AI conversation link is invalid.');
+  const tabs = await providerTabs(provider, browser, windowId);
+  const session = await browser.storage.session.get(tabs.map(tab => managedAiTabKey(tab.id)));
+  const matchesPool = registration => registered ? registration === provider : !registration;
+  const candidates = tabs.filter(tab => matchesPool(session[managedAiTabKey(tab.id)]));
+  const exact = candidates.find(tab => providerUrl(tabUrl(tab), provider, true) === saved);
+  if (exact && matchesPool((await browser.storage.session.get(managedAiTabKey(exact.id)))[managedAiTabKey(exact.id)])) return focusProviderTab(exact, browser);
+  const idle = await firstIdleProviderTab(provider, { browser, windowId, tabs: candidates });
+  if (idle) {
+    const current = await browser.tabs.get(idle.id).catch(() => null);
+    const registration = await browser.storage.session.get(managedAiTabKey(idle.id));
+    if (current?.url === idle.url && !current.pendingUrl && matchesPool(registration[managedAiTabKey(idle.id)])) {
+      const tab = await browser.tabs.update(idle.id, { url: saved, active: true });
+      return focusProviderTab(tab, browser);
+    }
+  }
+  if (registered) throw new Error('Register an AI tab or wait for a registered tab to become ready.');
+  const tab = await browser.tabs.create({ url: saved, active: true, ...(Number.isInteger(windowId) ? { windowId } : {}) });
+  return focusProviderTab(tab, browser);
 }

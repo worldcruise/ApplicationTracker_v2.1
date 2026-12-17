@@ -81,32 +81,30 @@
     return 'none';
   }
   const busy = reply => activity(reply) !== 'none';
-  function readReply(parts) {
+  function readReply(parts, lastBlockOnly = false) {
     // DeepSeek syntax highlighting renders <pre><span> as well as <pre><code>.
     // Read only the code content; the surrounding language/copy/download bar
     // must never be prepended to JSON. Keep multiple blocks for validation.
     const blocks = [...new Set(parts.flatMap(node => [...node.querySelectorAll('pre')]))]
       .filter(node => d.visible(node) && !node.closest(outsideReply));
-    const raw = blocks.length ? blocks.map(node => node.textContent.trim()).join('\n\n') : parts.map(node => d.text(node).trim()).filter(Boolean).join('\n\n');
+    const raw = lastBlockOnly ? blocks.at(-1)?.textContent.trim() || '' :
+      blocks.length ? blocks.map(node => node.textContent.trim()).join('\n\n') : parts.map(node => d.text(node).trim()).filter(Boolean).join('\n\n');
     return { raw, codeBlocks: blocks.length, extraction: blocks.length ? 'pre' : 'text' };
   }
   function answer(run) {
-    const user = userTurn(run), bubbles = userBubbles();
-    const latest=run.outputFormat==='combined-json'&&run.captureMode==='latest-json';
-    const nextUser = user && bubbles.find(node => d.after(node, user)&&(!latest||(run.captureBoundaries||[]).some(prompt=>d.matchesUserPrompt(d.text(node),{...run,prompt})||d.matchesUserPrompt(node.textContent,{...run,prompt}))));
+    const latest = run.captureMode === 'latest-json';
+    const user = latest ? null : userTurn(run);
+    const nextUser = user && userBubbles().find(node => d.after(node, user));
     const roots = [...document.querySelectorAll(answers)].filter(node => d.visible(node) && !node.closest(outsideReply));
-    const candidates = roots.filter(node => d.after(node, user) && (!nextUser || d.after(nextUser, node)));
+    const candidates = latest ? roots : roots.filter(node => d.after(node, user) && (!nextUser || d.after(nextUser, node)));
     // Prefer the rendered answer inside an assistant wrapper, never concatenate nested copies.
     // Accessibility live regions and copy feedback are ordinary reply UI, not drafts.
-    // Normal generation reads its own first reply. Explicit Fetch result again
-    // includes follow-ups, bounded by the next known job prompt in this chat.
     const nodes = candidates.filter(node => !node.querySelector(reasoning) && !candidates.some(other => other !== node && node.contains(other)));
-    const latestNode=latest?nodes.findLast(node=>{const reply=readReply([node]);return reply.codeBlocks||/^\s*(?:```(?:json)?\s*)?[{[]/i.test(reply.raw);}):null;
-    const row = responseRow(latestNode||nodes[latest?nodes.length-1:0]);
+    const row = responseRow(latest ? nodes.at(-1) : nodes[0]);
     const sameResponse = nodes.filter(node => responseRow(node) === row);
     const dedicated = sameResponse.filter(node => node.matches(finalAnswer) || node.closest(finalAnswer));
     const parts = dedicated.length ? dedicated : sameResponse;
-    const node = parts[0] || null, { raw, codeBlocks, extraction } = readReply(parts);
+    const node = parts[0] || null, { raw, codeBlocks, extraction } = readReply(parts, latest);
     const responseMatched = Boolean(node && d.completedJSON(raw, run));
     const scope = responseScope(row);
     const completionControl = Boolean(scope && [...scope.querySelectorAll('[data-testid="copy-response"], button[aria-label*="Copy" i], [role="button"][aria-label*="Copy" i], [role="button"][aria-label*="复制"]')].some(button => d.visible(button) && !d.disabled(button) &&

@@ -4,7 +4,7 @@ import {Window} from 'happy-dom';
 import {webcrypto} from 'node:crypto';
 import {event,memoryStorage} from './helpers/dock-records-fixture.mjs';
 import {PROMPT_SETTINGS_KEY,normalizePromptSettings,connectPromptSettings,prompts} from '#runtime/ai-apply/src/studio-prompts.mjs';
-import {createChatProviders} from '#runtime/ai-apply/src/chat-providers.mjs';
+import {connectGenerationProvider} from '#runtime/ai-apply/src/chat-providers.mjs';
 import {connectKeywordPreferences} from '#runtime/ai-apply/src/keyword-preferences.mjs';
 import {openDocumentPreview} from '#runtime/ai-apply/src/document-preview-tabs.mjs';
 import {savedPDFPreview} from '#runtime/ai-apply/src/saved-pdf-preview.mjs';
@@ -25,13 +25,16 @@ test('keyword defaults contain the requested color groups and only highlighting 
   assert.equal(defaults.enabled,true);assert.equal(defaults.caseSensitive,false);assert.equal(defaults.wholeWords,false);
   assert.deepEqual(defaults.groups.find(group=>group.id==='yellow').keywords,['travel','staff','architect','relocation']);
   assert.deepEqual(defaults.groups.find(group=>group.id==='green').keywords,['remote']);
-  assert.deepEqual(defaults.groups.find(group=>group.id==='red').keywords,['onsite','on-site','certification','license','volunteer','intern','hybrid']);
+  assert.deepEqual(defaults.groups.find(group=>group.id==='red').keywords,['onsite','on-site','certification','license','volunteer','internship','hybrid','principal','director','manager']);
   assert.ok(defaults.groups.findIndex(group=>group.id==='red')<defaults.groups.findIndex(group=>group.id==='blue'));
   const saved=keywords.normalize({enabled:false,caseSensitive:true,wholeWords:true,groups:[{id:'yellow',keywords:['My own keyword']}]});
   assert.equal(saved.enabled,false);assert.equal(saved.wholeWords,true);assert.deepEqual(saved.groups.find(group=>group.id==='yellow').keywords,['My own keyword']);
   assert.deepEqual(saved.groups.find(group=>group.id==='red').keywords,[],'Defaults do not overwrite saved lists');
-  const matches=keywords.findMatches('Remote: onsite travel, on-site intern certification license volunteer hybrid',defaults);
-  assert.equal(matches[0].groupId,'green');assert.ok(matches.some(match=>match.groupId==='red'));assert.ok(matches.some(match=>match.groupId==='yellow'));
+  const text='Remote: onsite travel, on-site intern internship certification license volunteer hybrid principal director manager';
+  const matches=keywords.findMatches(text,defaults);
+  assert.equal(matches[0].groupId,'green');assert.ok(matches.some(match=>match.groupId==='yellow'));
+  assert.deepEqual(matches.filter(match=>match.groupId==='red').map(match=>text.slice(match.start,match.end)),
+    ['onsite','on-site','internship','certification','license','volunteer','hybrid','principal','director','manager']);
 });
 
 test('central prompt selection and edits reach the dock, reset safely and detach on disposal',async()=>{
@@ -45,16 +48,16 @@ test('central prompt selection and edits reach the dock, reset safely and detach
   controller.dispose();const count=seen.length;await browser.storage.local.set({[PROMPT_SETTINGS_KEY]:{}});assert.equal(seen.length,count);
 });
 
-test('chat provider works with only the dock selector and syncs central settings without reloading frames',async()=>{
-  const win=new Window(),doc=win.document;doc.body.innerHTML='<section id="chat-view" hidden></section><select id="dock-chat-provider"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option></select><span id="dock-provider-status"></span><div id="chatgpt-pane"></div><div id="deepseek-pane"><iframe id="deepseek-frame"></iframe></div><button id="deepseek-open"></button>';
-  const browser=browserFixture({chatProvider:'chatgpt'});browser.tabs={create:async()=>({})};
-  const controller=createChatProviders({browser,document:doc,lazy:true});await controller.ready;
-  await browser.storage.local.set({chatProvider:'deepseek'});
-  assert.equal(controller.current(),'deepseek');assert.equal(doc.getElementById('dock-chat-provider').value,'deepseek');assert.equal(doc.getElementById('deepseek-pane').hidden,false);assert.equal(doc.getElementById('deepseek-frame').getAttribute('src'),null);
-  controller.ensureCurrent();assert.equal(doc.getElementById('deepseek-frame').src,'https://chat.deepseek.com/');
-  doc.getElementById('dock-chat-provider').value='chatgpt';doc.getElementById('dock-chat-provider').dispatchEvent(new win.Event('change'));await new Promise(resolve=>setTimeout(resolve,0));
+test('the generation provider selector saves and follows the shared setting without an embedded chat',async t=>{
+  const win=new Window(),doc=win.document;t.after(()=>win.happyDOM.abort());
+  doc.body.innerHTML='<select id="dock-chat-provider"><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option></select><span id="dock-provider-status"></span>';
+  const browser=browserFixture({chatProvider:'deepseek'});
+  const selector=connectGenerationProvider({browser,document:doc});await selector.ready;
+  assert.equal(selector.current(),'deepseek');
+  const select=doc.querySelector('select');select.value='chatgpt';select.dispatchEvent(new win.Event('change'));
+  await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal((await browser.storage.local.get('chatProvider')).chatProvider,'chatgpt');
-  win.dispatchEvent(new win.Event('pagehide'));win.happyDOM.abort();
+  win.dispatchEvent(new win.Event('pagehide'));
 });
 
 test('central keyword edits and toolbar toggle preserve color groups and matching preferences',async()=>{

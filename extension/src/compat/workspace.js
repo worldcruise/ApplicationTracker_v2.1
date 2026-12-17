@@ -1,6 +1,4 @@
-import { focusTrackerTab } from "./studio/dock.js";
 async function openProfileSettingsFromStudio(candidateId) {
-  await focusTrackerTab(chrome);
   return Z("PROMPT_OPEN_SETTINGS", { candidateId });
 }
 import { createThemeHook } from "./studio/theme.js";

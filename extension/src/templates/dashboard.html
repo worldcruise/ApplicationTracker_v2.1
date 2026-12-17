@@ -80,6 +80,10 @@
     </header>
     <main class="rd-main">
       <div class="rd-welcome"><p>Welcome back,<strong id="rd-name">Phoenix</strong></p><button type="button" class="rd-refresh cursor-interaction" id="rd-refresh" aria-label="Refresh dashboard"><i data-lucide="refresh-cw" aria-hidden="true"></i></button></div>
+      <div class="rd-profile-setup" id="rd-profile-setup" hidden>
+        <p role="status">Set up your profile to use job features.</p>
+        <button type="button" data-action="Profile setup">Set up profile</button>
+      </div>
       <h2 class="rd-section-title">Today</h2>
       <div class="rd-stats">
         <div class="rd-stat rd-stat-resume"><i data-lucide="users-round" aria-hidden="true"></i><strong>0</strong><span class="rd-stat-label">Resume Prepared Today</span></div>
@@ -96,6 +100,7 @@
           <div class="rd-browse-boards" aria-label="Job boards" role="group"></div>
         </details>
         <button type="button" class="rd-action rd-action-apply cursor-interaction" data-action="Apply to Job" aria-pressed="false"><i data-lucide="briefcase-business" aria-hidden="true"></i><span class="rd-action-label">Apply to Job</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+        <button type="button" class="rd-action rd-action-profile cursor-interaction" data-action="Resume Studio" aria-pressed="false"><i data-lucide="file-pen-line" aria-hidden="true"></i><span class="rd-action-label">Resume Studio</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
         <button type="button" class="rd-action rd-action-applications cursor-interaction" data-action="Applications" aria-pressed="false"><i data-lucide="notebook-tabs" aria-hidden="true"></i><span class="rd-action-label">Applications</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
       <button type="button" class="rd-action rd-action-profile cursor-interaction" data-action="Profile settings" aria-pressed="false"><i data-lucide="user-round-cog" aria-hidden="true"></i><span class="rd-action-label">Profile settings</span><i data-lucide="chevron-right" aria-hidden="true"></i></button>
         </nav>

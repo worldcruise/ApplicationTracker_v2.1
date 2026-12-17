@@ -1,6 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {DOCUMENT_SETTINGS_KEY,DOCUMENT_FORMATS,normalizeDocumentSettings,patchDocumentSettings,
-  RESUME_PARALLEL_TABS_KEY,RESUME_TAB_OPTIONS,normalizeResumeParallelTabs} from '../modules/document-generation/document-settings.mjs';
+import {DOCUMENT_SETTINGS_KEY,DOCUMENT_FORMATS,normalizeDocumentSettings,patchDocumentSettings} from '../modules/document-generation/document-settings.mjs';
 import {readPageShortcut} from '../apps/apply-workspace/shortcut-settings.mjs';
 import '../modules/job-capture/keyword-matcher.js';
 
@@ -14,24 +13,10 @@ function usePreference(key,normalize){
 
 export function AIApplySettings(){
   const provider=usePreference('chatProvider',value=>value==='deepseek'?'deepseek':'chatgpt'),documents=usePreference(DOCUMENT_SETTINGS_KEY,normalizeDocumentSettings);
-  const parallel=usePreference(RESUME_PARALLEL_TABS_KEY,normalizeResumeParallelTabs);
   const save=(setting,value)=>{void setting.save(value).catch(()=>{});};
   const doc=documents.value;
   return <section className="prompt-settings ai-apply-preferences" aria-labelledby="ai-generation-title"><header className="settings-pane-heading"><div><span className="web-eyebrow">AI settings</span><h2 id="ai-generation-title">Resume Generation</h2><p>Choose your AI provider and how completed application documents are saved.</p></div></header><section className="setup-group" aria-labelledby="ai-apply-settings-title"><h3 id="ai-apply-settings-title">AI provider</h3><label>Chat provider<select disabled={!provider.loaded} value={provider.value} onChange={event=>save(provider,event.target.value)}><option value="chatgpt">ChatGPT</option><option value="deepseek">DeepSeek</option></select></label><p role="status">{provider.message}</p></section>
-    <section className="setup-group" aria-labelledby="resume-parallel-tabs-title">
-      <h3 id="resume-parallel-tabs-title">Parallel resume generation</h3>
-      <p id="resume-parallel-tabs-description">Choose how many chats the next automatic batch can run at once.</p>
-      <fieldset disabled={!parallel.loaded} aria-describedby="resume-parallel-tabs-description">
-        {([['chatgpt','ChatGPT'],['deepseek','DeepSeek']] as const).map(([key,label]) => <label key={key}>
-          {label} tabs
-          <select id={`resume-parallel-tabs-${key}`} value={parallel.value[key]}
-            onChange={event=>save(parallel,{...parallel.value,[key]:Number(event.target.value)})}>
-            {RESUME_TAB_OPTIONS.map(count=><option key={count} value={count}>{count}</option>)}
-          </select>
-        </label>)}
-      </fieldset>
-      <p role="status">{parallel.message}</p>
-    </section>
+    <p>Use + and − in the Job Queue AI tabs inspector to manage the tabs available for resume generation.</p>
     <section className="setup-group" aria-labelledby="ai-document-settings-title"><h3 id="ai-document-settings-title">Generated documents</h3><fieldset disabled={!documents.loaded}>{[['includeCoverLetter','Include a cover letter'],['autoDownload','Download completed documents automatically'],['autoPreview','Preview downloaded documents automatically']].map(([key,label])=><label key={key}><input type="checkbox" checked={doc[key]} disabled={key==='autoPreview'&&!doc.autoDownload} onChange={event=>save(documents,patchDocumentSettings(doc,{[key]:event.target.checked}))} /> {label}</label>)}<p>Download formats</p><div className="settings-format-options">{DOCUMENT_FORMATS.map(format=><label key={format}><input type="checkbox" checked={doc.formats.includes(format)} disabled={!doc.autoDownload||doc.formats.length===1&&doc.formats.includes(format)} onChange={event=>save(documents,{...doc,formats:event.target.checked?[...doc.formats,format]:doc.formats.filter(item=>item!==format)})} /> {format.toUpperCase()}</label>)}</div></fieldset><p role="status">{documents.message}</p></section></section>;
 }
 

@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {configureNativePanel} from '#runtime/studio/native-panel-service.js';
+import {createNativePanelClient} from '#runtime/studio/native-panel-client.js';
 import {event} from './helpers/dock-records-fixture.mjs';
 
-function fixture(){
+function fixture(jobrightCheck){
   const opened=[],calls=[],messages=[],dispatched=[],tab={id:7,windowId:41,url:'https://employer.test/job'};
   const browser={runtime:{id:'test',getURL:path=>'chrome-extension://test/'+path,onInstalled:event(),onStartup:event(),onMessage:event(),sendMessage:async message=>messages.push(message),getContexts:async()=>[{contextType:'SIDE_PANEL',documentId:'panel-document',documentUrl:'chrome-extension://test/sidepanel.html',windowId:41}]},action:{onClicked:event()},sidePanel:{setOptions:async options=>calls.push(options),setPanelBehavior:async options=>calls.push(options),open:options=>{opened.push(options);return Promise.resolve();}},tabs:{query:async()=>[tab],create:async options=>calls.push(options),update:async()=>{},get:async()=>tab},scripting:{executeScript:async options=>calls.push(options)}};
   browser.windows={get:async id=>({id,type:'normal'})};
-  const service=configureNativePanel({browser,operations:new Set(['DASHBOARD_STATE','DOCK_APPLY_STATE']),dispatch:async(...args)=>{dispatched.push(args);return{};}});
+  const service=configureNativePanel({browser,operations:new Set(['DASHBOARD_STATE','DOCK_APPLY_STATE','JOBRIGHT_CHECK_COMPANY']),dispatch:async(...args)=>{dispatched.push(args);if(args[0]==='JOBRIGHT_CHECK_COMPANY')return jobrightCheck?.();return{};}});
   const sender={id:'test',url:'chrome-extension://test/sidepanel.html',frameId:0,documentId:'panel-document'};
   return{browser,service,tab,sender,opened,calls,messages,dispatched};
 }
@@ -34,6 +35,16 @@ test('capture opens Apply to Job in the matching native window and consumes that
   assert.deepEqual(await f.service.handle({action:'take-view'},f.sender),{view:'apply'});
   assert.deepEqual(await f.service.handle({action:'take-view'},f.sender),{view:null});
   assert.ok(f.messages.some(message=>message.type==='native-panel:show'&&message.windowId===41));
+});
+
+test('the native panel client receives the profile requirement from the Jobright service', async () => {
+  const f = fixture(() => { throw Object.assign(Error('Create a candidate profile in Settings.'), { code: 'CANDIDATE_REQUIRED' }); });
+  f.browser.windows.getCurrent = async () => ({ id: 41 });
+  f.browser.runtime.sendMessage = message => new Promise(resolve => f.browser.runtime.onMessage.emit(message, f.sender, resolve));
+  const client = await createNativePanelClient(f.browser);
+  await assert.rejects(client.browser.runtime.sendMessage({
+    version: 1, operation: 'JOBRIGHT_CHECK_COMPANY', requestId: 'check-company', payload: { jobId: 'listing', company: 'Employer' },
+  }), { code: 'CANDIDATE_REQUIRED' });
 });
 
 test('browser-hosted senders can still reach services after changing views',async()=>{

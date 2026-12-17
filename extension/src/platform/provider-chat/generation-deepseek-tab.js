@@ -200,7 +200,7 @@
       // start so it can find its own existing reply.
       await anchor(run.sendIntentAt?{users:0,answers:0}:adapter.baseline());
       // Restore the posted-prompt anchor before observing its reply.
-      await until(() => {
+      if (run.captureMode !== 'latest-json') await until(() => {
         const answer = adapter.answer(run);
         captureDiagnostics = answer.diagnostics;
         return answer.user;
@@ -215,7 +215,7 @@
       const reply = await until(async () => {
         const answer = adapter.answer(run);
         captureDiagnostics = answer.diagnostics;
-        if (!answer.user) throw failure('conversation-changed', 'The submitted message is no longer available. Return to this job’s conversation and use Resume.');
+        if (!answer.user && run.captureMode !== 'latest-json') throw failure('conversation-changed', 'The submitted message is no longer available. Return to this job’s conversation and use Resume.');
         const alert = [...document.querySelectorAll('[role="alert"]')].find(node => d.visible(node) && /network error|something went wrong|rate limit|too many requests|server busy/i.test(d.text(node)));
         if (alert) throw failure('provider-error', 'The provider reported a connection, usage, or generation error. Inspect the AI tab; use Resume after resolving it.');
         if ((answer.node || adapter.busy(answer)) && !generatingReported) {
