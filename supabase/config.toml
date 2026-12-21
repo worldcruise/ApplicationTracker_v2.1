@@ -1,0 +1,4 @@
+project_id = "application-tracker-v3"
+
+[functions.app-api]
+verify_jwt = true

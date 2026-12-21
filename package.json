@@ -1,38 +1,16 @@
 {
-  "name": "application-tracker-v2.2",
-  "version": "2.2.0",
+  "name": "application-tracker-v3",
+  "version": "3.0.0",
   "private": true,
-  "description": "Application Tracker v2.2 Chrome extension.",
+  "description": "Application Tracker v3 Chrome extension and Supabase API.",
   "type": "module",
-  "imports": {
-    "#runtime/*": "./dist/autofill_test/*"
-  },
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "modules": "node scripts/build/build-feature.mjs --list",
-    "smoke:chrome": "node scripts/verify/smoke-chrome.mjs",
-    "build:module": "node scripts/build/build-feature.mjs",
-    "build:each": "node scripts/build/build-feature.mjs --each",
-    "build:prompts": "node scripts/build/build-prompts.mjs",
-    "test": "node scripts/build/build-feature.mjs --test",
-    "check": "node scripts/build/build.mjs --check",
-    "build": "node scripts/build/build-feature.mjs --integrated",
-    "dev": "node scripts/dev.mjs",
-    "version:patch": "node scripts/version.mjs"
+    "build": "node scripts/build.mjs"
   },
   "devDependencies": {
-    "es-module-lexer": "^3.0.5",
-    "esbuild": "^0.28.2",
-    "fake-indexeddb": "^6.2.7",
-    "happy-dom": "^21.0.4",
-    "lucide": "0.468.0",
-    "supabase": "^3.6.0"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "esbuild": "^0.28.2"
   }
 }
