@@ -2,7 +2,6 @@ node_modules/
 /dist/
 /.tmp/
 /.browser-profile/
-/supabase/.temp/
 .env
 .env.*
 !.env.example
