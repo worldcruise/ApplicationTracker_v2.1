@@ -86,7 +86,20 @@ declare
     profile jsonb := current_setting('db03.profile')::jsonb;
     original public.candidate_profiles;
     saved public.candidate_profiles;
+    bad jsonb;
+    invalid_boundaries jsonb[] := array[
+        jsonb_set(profile, '{profileName}', to_jsonb(U&'\FEFF'::text)),
+        jsonb_set(profile, '{profileName}', to_jsonb(U&' \FEFF\0009\00A0'::text)),
+        jsonb_set(profile, '{websiteData,websites}', '["https://example.123/"]')
+    ];
 begin
+    foreach bad in array invalid_boundaries loop
+        begin
+            perform public.create_candidate_profile(bad);
+            raise exception 'Invalid profile boundary accepted on create';
+        exception when check_violation then null;
+        end;
+    end loop;
     begin
         perform public.create_candidate_profile(profile - 'resumeData');
         raise exception 'Incomplete profile accepted';
@@ -100,6 +113,13 @@ begin
     original := public.create_candidate_profile(profile);
     assert original.user_id = auth.uid() and original.revision = 1;
     assert original.profile_data = profile and original.display_name = 'Default';
+    foreach bad in array invalid_boundaries loop
+        begin
+            perform public.update_candidate_profile(1, bad);
+            raise exception 'Invalid profile boundary accepted on update';
+        exception when check_violation then null;
+        end;
+    end loop;
     begin
         perform public.create_candidate_profile(profile);
         raise exception 'Duplicate profile accepted';
@@ -117,8 +137,13 @@ begin
     exception when check_violation then null;
     end;
     assert (select revision = 1 and profile_data = profile from public.candidate_profiles);
-    saved := public.update_candidate_profile(1, profile || '{"profileName":"Updated"}');
-    assert saved.id = original.id and saved.revision = 2 and saved.display_name = 'Updated';
+    saved := public.update_candidate_profile(1, profile || jsonb_build_object(
+        'profileName', U&'\FEFFUpdated\FEFF',
+        'websiteData', '{"websites":["http://192.0.2.1/","https://[2001:db8::1]/","https://xn--bcher-kva.example/"]}'::jsonb
+    ));
+    assert saved.id = original.id and saved.revision = 2;
+    assert saved.display_name = U&'\FEFFUpdated\FEFF';
+    assert saved.profile_data ->> 'profileName' = saved.display_name;
     assert saved.created_at = original.created_at and saved.updated_at > original.updated_at;
     assert saved.profile_data -> 'resumeData' = profile -> 'resumeData';
     begin

@@ -80,7 +80,8 @@ begin
     assert not has_function_privilege('authenticated', 'private.audit_account_access()', 'EXECUTE');
     foreach routine in array array[
         'private.profile_text(jsonb)'::regprocedure, 'private.profile_fields(jsonb,text[],text[])',
-        'private.profile_months(jsonb)', 'private.profile_website(jsonb)', 'private.valid_candidate_profile(jsonb)'
+        'private.profile_months(jsonb)', 'private.profile_punycode(text)', 'private.profile_website(jsonb)',
+        'private.valid_candidate_profile(jsonb)'
     ] loop
         assert not has_function_privilege('authenticated', routine, 'EXECUTE')
             and not has_function_privilege('anon', routine, 'EXECUTE')

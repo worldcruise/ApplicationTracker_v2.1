@@ -45,7 +45,12 @@ export async function localApi(pool, test) {
   const prior = globalThis.fetch;
   const deno = globalThis.Deno;
   const faults = [];
-  globalThis.Deno = { env: { get: (key) => config[key] } };
+  // Deno owns a read-only global. Stub only its environment reader there.
+  // Node needs the minimal Deno shim used by the Edge Function.
+  const originalGet = deno?.env.get;
+  const fixtureGet = (key) => config[key];
+  if (deno) deno.env.get = fixtureGet;
+  else globalThis.Deno = { env: { get: fixtureGet } };
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -112,7 +117,7 @@ export async function localApi(pool, test) {
   } finally {
     globalThis.fetch = prior;
     if (deno === undefined) delete globalThis.Deno;
-    else globalThis.Deno = deno;
+    else deno.env.get = originalGet;
     if (faults.length) throw faults[0];
   }
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import { profileInput } from "../../supabase/functions/app-api/modules/candidate-profile/validation.ts";
 import { withDatabase } from "./cluster.mjs";
 import { localApi, root, transaction } from "./transport.mjs";
 
@@ -212,6 +213,83 @@ async function exerciseProfileClient(user, profile) {
   return remote;
 }
 
+// BE-01D. These inputs are also exercised through the Deno validator.
+// Use the full ECMAScript WhiteSpace + LineTerminator set, including FEFF.
+const whitespace =
+  "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006" +
+  "\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+const rejectedNames = ["\ufeff", " \t\ufeff\r\n ", whitespace];
+const acceptedNames = [
+  "Ordinary Name",
+  "\ufeffValid Name\ufeff",
+  whitespace + "界" + whitespace,
+  "\u200b",
+];
+const rejectedSites = [
+  "https://example.123/",
+  "http://example.001.:80/",
+  "https://company.test.9/path",
+  "https://example.0x7f/",
+  "https://example。１２３/",
+  "https://example.%31%32%33/",
+  "https://bad_host.example/",
+  "http://-bad.example/",
+  "https://bad-.example/",
+  "https://.example/",
+  "https://example.org../",
+  "https://" + "a".repeat(64) + ".test/",
+  "https://256.0.0.1/",
+  "https://08.0.0.1/",
+  "https://1.2.3.4.5/",
+  "https://1.2.3.256/",
+  "https://4294967296/",
+  "http://[192.0.2.1]/",
+  "https://[2001:db8::1/",
+  "https://2001:db8::1/",
+  "https://[::ffff:999.0.0.1]/",
+  "http://example.test:65536/",
+  "https://example.test/%zz",
+];
+// Deno rejects these before persistence. Node 24 can pass malformed
+// ASCII-compatible encodings through new URL, so also check DB enforcement.
+const malformedIdns = [
+  "https://xn--a.example/",
+  "https://xn--abc.example/",
+  "https://xn--test.example/",
+  "https://xn--3e.example/",
+  "https://xn--x-x.example/",
+  "https://xn--é.example/",
+];
+const acceptedSites = [
+  "http://example.org",
+  "https://Sub-Domain.example.org.:443/a?b=1#c",
+  "https://123.example.test/",
+  "https://shop.123abc/",
+  "https://xn--bcher-kva.example/",
+  "https://xn--fsqu00a.xn--0zwm56d/",
+  "https://xn--mgbh0fb.example/",
+  "https://xn--7a.example/",
+  "https://xn--bcher-kva.example:8443/jobs",
+  "https://bücher.example/",
+  "https://例え.テスト/",
+  "https://ex%61mple.org/",
+  "https://example.org:000080/",
+  "http://192.0.2.1:8080/path",
+  "https://255.255.255.255/",
+  "http://127.1/",
+  "http://0x7f.0.0.1/",
+  "https://[2001:db8::1]:443/",
+  "https://[::ffff:192.0.2.128]/",
+  "http://[::1]:80/",
+];
+
+function boundaryCases(base, names, sites) {
+  return [
+    ...names.map((profileName) => ({ ...base, profileName })),
+    ...sites.map((url) => ({ ...base, websiteData: { websites: [url] } })),
+  ];
+}
+
 // Run the same mutations against both public entry points. A owns revision 1,
 // B has no profile yet, so neither uniqueness nor stale revisions can mask a failure.
 async function verifyProfileWrites(pool, a, b, profile) {
@@ -265,9 +343,30 @@ async function verifyProfileWrites(pool, a, b, profile) {
     (p) => (p.employmentData.ethnicity = "x"),
     (p) => (p.employmentData.disability = "x"),
   ];
-  for (const mutate of invalid) {
+  assert.equal(invalid.length, 47);
+  const rejected = invalid.map((mutate) => {
     const bad = structuredClone(profile);
     mutate(bad);
+    return bad;
+  });
+  rejected.push(...boundaryCases(profile, rejectedNames, rejectedSites));
+  const common = rejected.length;
+  rejected.push(...boundaryCases(profile, [], malformedIdns));
+  for (const [i, bad] of rejected.entries()) {
+    const label = "Rejected case " + (i + 1);
+    // A SQL CHECK can also surface as HTTP 422. Check the API independently.
+    for (const update of [false, true]) {
+      const body = update
+        ? { profile: bad, expectedRevision: 1 }
+        : { profile: bad };
+      if (i < common || globalThis.Deno?.version?.deno) {
+        assert.throws(
+          () => profileInput(body, update),
+          { code: "INVALID_PROFILE" },
+          label,
+        );
+      }
+    }
     expect(
       await api(b, "POST", "profile", { profile: bad }),
       422,
@@ -287,7 +386,7 @@ async function verifyProfileWrites(pool, a, b, profile) {
           client.query(sql, [bad]),
         ),
         { code: "23514", constraint: "candidate_profiles_valid_payload" },
-        String(mutate),
+        label,
       );
     }
   }
@@ -302,7 +401,51 @@ async function verifyProfileWrites(pool, a, b, profile) {
   console.log(
     "PASS",
     invalid.length,
-    "invalid profiles through API POST/PUT and authenticated create/update RPCs, no changes",
+    "original +",
+    rejected.length - invalid.length,
+    "boundary rejections through API POST/PUT and authenticated create/update RPCs, no changes",
+  );
+}
+
+async function verifyAcceptedWrites(pool, base, newCandidate) {
+  const accepted = boundaryCases(base, acceptedNames, acceptedSites);
+  for (const candidate of accepted) {
+    // Separate owners allow a real creation and revision-checked update on
+    // both paths. Check stored JSON as well as the response projection.
+    const http = await newCandidate();
+    const direct = await newCandidate();
+    for (const update of [false, true]) {
+      const body = update
+        ? { profile: candidate, expectedRevision: 1 }
+        : { profile: candidate };
+      assert.deepEqual(profileInput(body, update).profile, candidate);
+      const saved = expect(
+        await api(http, update ? "PUT" : "POST", "profile", body),
+        update ? 200 : 201,
+      );
+      assert.equal(saved.revision, update ? 2 : 1);
+      assert.deepEqual(saved.profile, candidate);
+      const sql = update
+        ? "select * from public.update_candidate_profile(1,$1::jsonb)"
+        : "select * from public.create_candidate_profile($1::jsonb)";
+      const {
+        rows: [row],
+      } = await transaction(pool, "authenticated", direct.claims, (client) =>
+        client.query(sql, [candidate]),
+      );
+      assert.equal(Number(row.revision), saved.revision);
+      assert.equal(row.user_id, direct.id);
+      assert.equal(row.display_name, candidate.profileName);
+      assert.deepEqual(row.profile_data, saved.profile);
+    }
+    const retrieved = expect(await api(http, "GET", "profile"), 200);
+    assert.deepEqual(retrieved.profile, candidate);
+    assert.equal(retrieved.revision, 2);
+  }
+  console.log(
+    "PASS",
+    accepted.length,
+    "valid names and websites on both write paths, exact round trips and revisions",
   );
 }
 
@@ -388,6 +531,16 @@ async function run(pool, { identity }) {
   assert.equal(JSON.stringify(created.profile), JSON.stringify(pa));
   expect(await post(a, pb), 409, "PROFILE_ALREADY_EXISTS");
   await verifyProfileWrites(pool, a, b, pa);
+  await verifyAcceptedWrites(pool, pa, async () => {
+    const user = identity();
+    await pool.query(
+      "insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",
+      [user.id, user.id + "@example.invalid"],
+    );
+    await change(user, "approved");
+    assert.equal((await lease(user)).acquired, true);
+    return user;
+  });
   const other = frontend
     ? await exerciseProfileClient(b, pb)
     : expect(await post(b, pb), 201);
