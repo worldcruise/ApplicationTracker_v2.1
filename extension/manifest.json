@@ -4,6 +4,7 @@
   "version": "3.0.0",
   "description": "Organize job applications from the Chrome side panel.",
   "minimum_chrome_version": "116",
+  "host_permissions": ["https://mhmhxpjyyzydgcikvukz.supabase.co/*"],
   "permissions": ["sidePanel"],
   "action": { "default_title": "Open Application Tracker" },
   "background": { "service_worker": "background/service-worker.js", "type": "module" },

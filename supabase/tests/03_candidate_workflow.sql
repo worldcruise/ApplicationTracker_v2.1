@@ -21,13 +21,13 @@ set local db03.profile = '{
     "profileName":"Default",
     "nameData":{"firstName":"Test","lastName":"Candidate","preferredName":false},
     "addressData":{"line1":"","city":"","state":"","postalCode":"","country":""},
-    "contactData":{"phoneDeviceType":"","phoneCountryCode":"","phoneNumber":"","email":""},
+    "contactData":{"phoneDeviceType":"","phoneCountryCode":"","phoneNumber":"","email":"test@example.invalid"},
     "jobData":[{"id":"job1","jobTitle":"Engineer","company":"Example","location":"",
         "startDate":"2020-01","endDate":"","currentlyWorkHere":true,"description":""}],
     "educationData":[{"id":"edu1","degreeName":"","school":"Example","degree":"",
         "fieldOfStudy":"","currentlyAttending":false,"startDate":"","endDate":"","gpa":""}],
     "languageData":[], "skillsData":[],
-    "resumeData":{"resumeBase64":"VGVzdA==","fileName":"original.pdf","fileSize":4,"dateUploaded":""},
+    "resumeData":{"resumeBase64":"","fileName":"original.pdf","fileSize":4,"dateUploaded":""},
     "websiteData":{"websites":[]}, "employmentData":{"gender":"","ethnicity":""}
 }';
 
@@ -92,6 +92,11 @@ begin
         raise exception 'Incomplete profile accepted';
     exception when check_violation then null;
     end;
+    begin
+        perform public.create_candidate_profile(jsonb_set(profile, '{resumeData,resumeBase64}', '"Zml4dHVyZQ=="'));
+        raise exception 'Non-empty original document accepted';
+    exception when check_violation then null;
+    end;
     original := public.create_candidate_profile(profile);
     assert original.user_id = auth.uid() and original.revision = 1;
     assert original.profile_data = profile and original.display_name = 'Default';
@@ -106,6 +111,12 @@ begin
         raise exception 'Invalid employment accepted';
     exception when check_violation then null;
     end;
+    begin
+        perform public.update_candidate_profile(1, jsonb_set(profile, '{employmentData,gender}', '"x"'));
+        raise exception 'Disclosure accepted';
+    exception when check_violation then null;
+    end;
+    assert (select revision = 1 and profile_data = profile from public.candidate_profiles);
     saved := public.update_candidate_profile(1, profile || '{"profileName":"Updated"}');
     assert saved.id = original.id and saved.revision = 2 and saved.display_name = 'Updated';
     assert saved.created_at = original.created_at and saved.updated_at > original.updated_at;
@@ -217,11 +228,33 @@ begin
 end;
 $$;
 set local role service_role;
+do $$
+declare
+    job jsonb := current_setting('db03.job')::jsonb;
+    receipt jsonb := pg_temp.submit(job);
+begin
+    assert receipt -> 'replayed' = 'true'::jsonb;
+    assert receipt #>> '{application,id}' = current_setting('db03.application_id');
+    assert receipt #>> '{application,status}' = 'archived';
+    perform pg_temp.expect_failure(job || '{"role":"Changed"}', 'PT409', 'IDEMPOTENCY_CONFLICT');
+end;
+$$;
 select pg_temp.expect_failure(current_setting('db03.job')::jsonb || '{"sourceQueueId":"archived"}',
                               '23505', 'DUPLICATE_COMPANY');
 reset role;
 update public.application_records set status = 'applied', deleted_at = now() where user_id = auth.uid();
 set local role service_role;
+do $$
+declare
+    job jsonb := current_setting('db03.job')::jsonb;
+    receipt jsonb := pg_temp.submit(job);
+begin
+    assert receipt -> 'replayed' = 'true'::jsonb;
+    assert receipt #>> '{application,id}' = current_setting('db03.application_id');
+    assert receipt #>> '{application,status}' = 'applied';
+    perform pg_temp.expect_failure(job || '{"role":"Changed"}', 'PT409', 'IDEMPOTENCY_CONFLICT');
+end;
+$$;
 select pg_temp.expect_failure(current_setting('db03.job')::jsonb || '{"sourceQueueId":"deleted"}',
                               '23505', 'DUPLICATE_COMPANY');
 

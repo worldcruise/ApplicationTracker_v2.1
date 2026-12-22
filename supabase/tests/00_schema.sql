@@ -78,6 +78,16 @@ begin
     assert not has_function_privilege('authenticated', 'private.require_active_candidate(uuid,uuid)', 'EXECUTE');
     assert not has_function_privilege('service_role', 'private.require_active_candidate(uuid,uuid)', 'EXECUTE');
     assert not has_function_privilege('authenticated', 'private.audit_account_access()', 'EXECUTE');
+    foreach routine in array array[
+        'private.profile_text(jsonb)'::regprocedure, 'private.profile_fields(jsonb,text[],text[])',
+        'private.profile_months(jsonb)', 'private.profile_website(jsonb)', 'private.valid_candidate_profile(jsonb)'
+    ] loop
+        assert not has_function_privilege('authenticated', routine, 'EXECUTE')
+            and not has_function_privilege('anon', routine, 'EXECUTE')
+            and not has_function_privilege('service_role', routine, 'EXECUTE');
+        assert (select not prosecdef and proconfig @> array['search_path=""']
+                from pg_proc where oid = routine);
+    end loop;
 end;
 $$;
 
