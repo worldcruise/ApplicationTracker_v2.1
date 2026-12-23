@@ -1,12 +1,26 @@
+
+# Dependencies
 node_modules/
-/dist/
-/supabase/.temp/
-/supabase/.branches/
-/.tmp/
-/.browser-profile/
+
+# Build output
+dist/
+coverage/
+
+# TypeScript
+*.tsbuildinfo
+
+# Local environment
 .env
 .env.*
 !.env.example
+
+# Supabase local metadata
+**/.temp/
+
+# Logs
 *.log
+npm-debug.log*
+
+# Operating system
 .DS_Store
 Thumbs.db
